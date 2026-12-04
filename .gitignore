@@ -1,0 +1,74 @@
+# Скомпилированные бинарные файлы
+/poisq
+/proxy
+nd-smart-search
+*.exe
+*.test
+*.out
+
+# Локальные данные и папки с музыкой
+music/
+test_data/
+*.db
+*.db-wal
+*.db-shm
+
+# Системные и IDE файлы
+.DS_Store
+.idea/
+.vscode/
+
+# Архивы и локальные расширения
+lyrics_archive/
+_lyrics_archive/
+.lyrics_backup/
+chrome-extension/
+
+# Локально собранные бинарники для быстрого деплоя
+dist/
+
+__pycache__/
+*.pyc
+
+# Чужие репозитории для подсматривания (не коммитим)
+references/
+
+# Зависимости и сборка документации VitePress
+docs/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+
+# Локальные настройки AI-агентов и чужие скиллы (не наш код)
+.agents/
+.claude/
+
+# Секреты и локальные окружения
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Внутренние документы разработки (не публикуем)
+/SPEC-*.md
+/CAPABILITY*.md
+/tasks/
+AGENTS.md
+CLAUDE.md
+/app/ios/docs/
+/*.png
+
+# Тесты и тестовые данные (храним локально, не публикуем)
+*_test.go
+testdata/
+/aligner/tests/
+/app/ios/PoisqKit/Tests/
+/tools/aligneval/*
+!/tools/aligneval/aligneval.py
+
+# Служебная конфигурация GitHub-ботов
+/.github/dependabot.yml
+
+# Локальные git-хуки с правилами публикации
+/.githooks/

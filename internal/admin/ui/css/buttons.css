@@ -1,0 +1,97 @@
+/*
+ * poisq Studio — Кнопки управления (Buttons)
+ *
+ * Что делает этот код и для чего он нужен:
+ * Плотные прямоугольные кнопки с радиусом 6 px, высотой 34 px и областью
+ * нажатия не меньше 34 px.
+ *  - Primary — сплошной акцент: одно главное действие на экран;
+ *  - Secondary — рамка 1 px на поверхности панели;
+ *  - Danger — контурная красная, для необратимых действий.
+ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.btn:active { transform: translateY(1px); }
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+.btn-primary {
+  background: var(--signal-strong);
+  color: var(--text-inverse);
+}
+
+.btn-primary:hover:not(:disabled) { background: var(--signal-hover); }
+
+.btn-secondary {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-medium);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--text-muted);
+}
+
+.btn-danger-outline {
+  background: transparent;
+  color: var(--color-red);
+  border-color: var(--color-red-border);
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: var(--color-red-bg);
+  border-color: var(--color-red);
+}
+
+.modal-close-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+  line-height: 1;
+}
+
+.modal-close-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* Необратимое действие: единственная сплошная красная кнопка в интерфейсе */
+.btn-danger {
+  background: var(--color-red);
+  color: var(--text-inverse);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-red) 88%, var(--text-primary));
+}

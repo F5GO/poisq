@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#EBEBEB" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0E0E0E" media="(prefers-color-scheme: dark)" />
+  <title>poisq Studio</title>
+  
+  <!-- Фирменные фавиконы и иконки poisq -->
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/brand/favicon-16x16.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/brand/apple-touch-icon.png" />
+  <link rel="shortcut icon" href="/favicon.ico" />
+  
+  <!-- Типографика: IBM Plex Sans (интерфейс) и IBM Plex Mono (таймкоды, числа) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  
+  <!-- Модульная дизайн-система -->
+  <link rel="stylesheet" href="/styles.css?v=4.9.0" />
+</head>
+<body>
+  
+  <!-- Верхняя строка навигации -->
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="nav-brand" id="brand-home-link" href="/library" title="poisq — Умный поиск музыки и сервис текстов песен для Navidrome">
+        <div class="brand-icon-wrap">
+          <svg class="brand-mark-img" viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="11" width="3.5" height="6" rx="1"/><rect x="9" y="6" width="3.5" height="16" rx="1"/><rect x="15" y="9" width="3.5" height="10" rx="1"/><rect x="21" y="3" width="3.5" height="22" rx="1" class="mark-live"/></svg>
+        </div>
+        <div class="brand-title-wrap">
+          <span class="brand-name">poisq</span>
+          <span class="brand-sub">studio</span>
+        </div>
+      </a>
+
+      <nav class="nav-links">
+        <a class="nav-tab active" data-tab="library" href="/library">Медиатека</a>
+        <a class="nav-tab" data-tab="karaoke" href="/lyrics">Тексты</a>
+        <a class="nav-tab" data-tab="staging" href="/fixes">
+          <span>Исправления</span>
+          <span class="badge-count" id="badge-staging-count">0</span>
+        </a>
+        <a class="nav-tab" data-tab="keys" href="/settings/access">Настройки</a>
+      </nav>
+
+      <div class="nav-right-cluster">
+        <button type="button" class="tasks-btn" id="btn-tasks" aria-expanded="false" aria-controls="tasks-panel">Задачи <span class="badge-count hidden" id="tasks-count">0</span></button>
+        <button type="button" class="theme-toggle-btn" id="btn-toggle-theme" title="Переключить тему оформления (Светлая / Тёмная)">
+          <svg id="theme-icon-sun" class="hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
+          <svg id="theme-icon-moon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Основная рабочая область -->
+  <div class="tasks-panel hidden" id="tasks-panel" role="dialog" aria-label="Задачи">
+    <div class="tasks-head"><strong>Задачи</strong><a href="/lyrics/queue">Все задачи по текстам</a></div>
+    <div id="tasks-body"></div>
+  </div>
+
+  <div class="ai-limit-bar hidden" id="ai-limit-bar" role="status" aria-live="polite">
+    <span id="ai-limit-text"></span>
+    <a href="/settings/keys">Сервисы и ключи</a>
+  </div>
+  <main class="main-content">
+
+    <!-- ============================================================== -->
+    <!-- /library: Медиатека -->
+    <!-- ============================================================== -->
+    <section id="panel-library" class="tab-panel active">
+      <div class="panel-header">
+        <div>
+          <h1 class="panel-title">Медиатека</h1>
+          <p class="panel-desc" id="library-summary-desc">
+            Загрузка...
+          </p>
+        </div>
+      </div>
+
+      <section id="setup-card" class="setup-card hidden" aria-label="Начало работы"></section>
+
+      <!-- Что не так с медиатекой -->
+      <div id="library-issues" class="library-issues hidden"></div>
+      <p class="panel-desc library-audit hidden" id="library-audit-status"><span class="audit-status"></span> <a href="/fixes">Открыть исправления</a></p>
+
+      <!-- Открытый исполнитель или альбом -->
+      <div id="library-scope" class="library-scope hidden"></div>
+
+      <div class="filter-row">
+        <div class="search-input-wrap">
+          <input type="text" id="track-search-input" placeholder="Исполнитель, трек или альбом" aria-label="Поиск по медиатеке" class="search-field" autocomplete="off" />
+          <button type="button" id="btn-clear-track-search" class="search-clear-btn hidden" title="Очистить поиск (Esc)" aria-label="Очистить поиск">✕</button>
+        </div>
+        <span class="meta-label mono" id="tracks-count-label"></span>
+      </div>
+
+      <div class="view-switch-row">
+        <div class="segmented-control" id="view-mode-selector">
+          <button class="seg-btn active" data-view="tracks">Треки</button>
+          <button class="seg-btn" data-view="artists">Исполнители</button>
+          <button class="seg-btn" data-view="albums">Альбомы</button>
+        </div>
+        <div class="filter-pills" id="lyrics-filter-pills">
+          <button class="filter-pill active" data-filter="all">Все</button>
+          <button class="filter-pill" data-filter="synced">С таймингами</button>
+          <button class="filter-pill" data-filter="plain">Без таймингов</button>
+          <button class="filter-pill" data-filter="none">Без текста</button>
+          <button class="filter-pill" data-filter="no_cover">Нужна обложка</button>
+          <button class="filter-pill" data-filter="mojibake">Сломана кодировка</button>
+        </div>
+      </div>
+
+      <!-- Контейнер представления медиатеки -->
+      <div id="library-view-content" class="library-view-content">
+        <div class="cell-empty">Загрузка каталога...</div>
+      </div>
+
+      <div id="library-tools" class="hidden"></div>
+      <div id="library-bio" class="entity-panel hidden">
+        <p id="library-bio-message" class="panel-desc"></p>
+          <div id="biography-editor" class="hidden">
+            <div class="biography-editor-header">
+              <div>
+                <h2 id="biography-artist-name" class="biography-artist-title"></h2>
+                <p id="biography-effective-state" class="panel-desc"></p>
+              </div>
+              <span id="biography-state-badge" class="biography-state-badge"></span>
+            </div>
+
+            <section class="biography-preview-block">
+              <h3 class="form-label">Автоматическое описание</h3>
+              <p id="biography-automatic-meta" class="form-hint"></p>
+			  <p id="biography-job-status" class="form-hint"></p>
+              <div id="biography-automatic-preview" class="biography-preview"></div>
+            </section>
+
+            <form id="biography-manual-form" autocomplete="off">
+              <div class="form-group">
+                <label class="form-label" for="biography-manual-text">Ручное описание на русском</label>
+                <textarea id="biography-manual-text" class="biography-textarea" maxlength="65536"
+                  placeholder="Оставьте пустым, если достаточно автоматического описания"></textarea>
+                <span class="form-hint">Текст должен быть фактическим, достаточно подробным и написанным на русском языке.</span>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="biography-source-url">Источник (необязательно)</label>
+                <input type="url" id="biography-source-url" class="form-input" maxlength="2048"
+                  placeholder="https://example.org/artist" autocomplete="off" />
+              </div>
+              <div class="biography-actions">
+                <button type="submit" id="btn-save-biography" class="btn btn-primary">Сохранить ручное описание</button>
+                <button type="button" id="btn-reset-biography" class="btn btn-danger-outline">Вернуться к автоматическому</button>
+				<button type="button" id="btn-rebuild-biography" class="btn btn-secondary">Пересобрать описание</button>
+              </div>
+            </form>
+          </div>
+      </div>
+
+      <div id="library-bulk-bar" class="bulk-bar hidden" role="region" aria-label="Действия с отмеченными треками">
+        <span id="bulk-count" aria-live="polite"></span>
+        <button type="button" class="btn btn-secondary hidden" data-bulk="all"></button>
+        <span class="bulk-actions">
+          <button type="button" class="btn btn-secondary" data-bulk="lyrics">Найти тексты</button>
+          <button type="button" class="btn btn-secondary" data-bulk="timings">Создать тайминги</button>
+          <button type="button" class="btn btn-secondary" data-bulk="audit">Проверить теги и обложки</button>
+          <button type="button" class="btn btn-secondary" data-bulk="edit">Изменить теги</button>
+          <button type="button" class="btn btn-secondary" data-bulk="clear">Снять отметки</button>
+        </span>
+      </div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- /library/track/<id>: Страница трека, /library/edit: общая правка тегов -->
+    <!-- ============================================================== -->
+    <section id="panel-track" class="tab-panel">
+      <div id="track-head"></div>
+      <div id="track-body"></div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- /lyrics/<id>: Тексты (плеер и LRC-редактор) -->
+    <!-- ============================================================== -->
+    <section id="panel-karaoke" class="tab-panel">
+      <div class="karaoke-layout" id="karaoke-layout">
+        <aside class="karaoke-sidebar" aria-label="Треки">
+          <div class="sidebar-header">
+            <input type="search" id="karaoke-search-input" placeholder="Найти песню" aria-label="Найти песню" class="search-field search-compact" autocomplete="off" />
+            <nav class="filter-pills lyrics-filters" id="lyrics-filters" aria-label="Что показать"></nav>
+          </div>
+          <div class="sidebar-tracks" id="karaoke-tracks-list"><div class="cell-empty">Загрузка...</div></div>
+        </aside>
+
+        <div class="karaoke-main">
+          <div class="panel-header">
+            <div class="track-header-meta">
+              <a class="back-link karaoke-back" href="/lyrics">← Список</a>
+              <div class="track-cover-placeholder" id="player-cover"></div>
+              <div>
+                <h1 class="panel-title" id="player-title">Выберите трек</h1>
+                <p class="panel-desc" id="player-artist">Слева треки, с которыми есть что сделать.</p>
+              </div>
+            </div>
+            <div class="header-actions">
+              <div id="lyrics-actions" class="lyrics-actions"></div>
+              <details class="menu hidden" id="karaoke-more"><summary class="btn btn-secondary">Ещё</summary><div class="menu-items"></div></details>
+            </div>
+            <!-- Состояние задачи: отдельный ряд под кнопками, чтобы его появление ничего не сдвигало -->
+            <div id="karaoke-job-banner" class="karaoke-job-banner hidden" role="status" aria-live="polite">
+              <span class="spinner-small" aria-hidden="true"></span>
+              <span id="karaoke-job-text"></span>
+            </div>
+          </div>
+
+          <div id="view-karaoke" class="karaoke-viewport">
+            <div class="lyrics-stream" id="lyrics-stream"><p class="lyric-note">Выберите трек</p></div>
+          </div>
+
+          <div id="view-variants" class="variants-viewport hidden"></div>
+
+          <!-- Редактор таймингов: список строк + крупная волна с метками -->
+          <div id="view-timeline" class="tl-viewport hidden">
+            <div class="tl-toolbar">
+              <button class="btn btn-secondary" id="tl-add" title="Добавить строку в текущей позиции курсора">+ Строка</button>
+              <button class="btn btn-secondary" id="tl-undo" title="Отменить (Ctrl/Cmd+Z)" disabled>Отменить</button>
+              <button class="btn btn-secondary" id="tl-redo" title="Повторить (Ctrl/Cmd+Shift+Z)" disabled>Повторить</button>
+              <button class="btn btn-secondary" id="tl-open-raw" title="Править весь текст .lrc как обычный текст">Править текстом</button>
+              <span class="tl-flag-chip hidden" id="tl-flag-count" title="Строки, время которых система считает неуверенным: они подсвечены в списке и на волне"></span>
+              <button class="btn btn-secondary" id="tl-next-flag" title="Перейти к следующей неуверенной строке" disabled>Следующая неуверенная</button>
+              <span class="tl-spacer"></span>
+              <span class="tl-dirty hidden" id="tl-dirty">Есть несохранённые изменения</span>
+              <button class="btn btn-secondary" id="tl-revert" disabled>Отменить изменения</button>
+              <button class="btn btn-primary" id="tl-save" disabled>Сохранить</button>
+            </div>
+            <div class="tl-rows" id="tl-rows"></div>
+            <div class="tl-wave-panel">
+              <div class="tl-wave-toolbar">
+                <span class="mono tl-time-label" id="tl-time-label">00:00.00 / 00:00.00</span>
+                <button class="btn btn-secondary tl-small" id="tl-play-marker" title="Играть с позиции за 2 секунды до выбранной метки (Пробел: пауза)">▶ с метки</button>
+                <span class="tl-hint">Метку можно тянуть мышью или двигать стрелками (Shift — точнее; в поле строки — Alt+стрелки). Колесо — прокрутка, Ctrl/⌘+колесо — масштаб.</span>
+                <span class="tl-spacer"></span>
+                <button class="btn-step" id="tl-zoom-out" title="Уменьшить масштаб">−</button>
+                <input type="range" id="tl-zoom" min="0" max="1" step="0.001" value="0.5" class="volume-slider tl-zoom" title="Масштаб волны" />
+                <button class="btn-step" id="tl-zoom-in" title="Увеличить масштаб">+</button>
+              </div>
+              <div class="tl-wave-wrap"><canvas id="tl-canvas" aria-label="Волна трека с метками строк"></canvas></div>
+            </div>
+          </div>
+
+          <!-- Правка текстом -->
+          <div id="view-raw-editor" class="raw-editor-viewport hidden">
+            <label class="form-label" for="raw-lrc-textarea">Текст песни. С таймингами, если перед строками стоит время: [00:12.00]</label>
+            <textarea id="raw-lrc-textarea" rows="12" class="raw-textarea mono" spellcheck="false"></textarea>
+            <div class="raw-actions">
+              <span class="form-hint raw-path">Файл: <span class="mono" id="raw-file-path"></span></span>
+              <button type="button" class="btn btn-secondary" id="btn-cancel-raw-lrc">Не сохранять</button>
+              <button type="button" class="btn btn-primary" id="btn-save-raw-lrc">Сохранить</button>
+            </div>
+          </div>
+
+          <div class="player-bar">
+            <audio id="audio-stream" preload="none"></audio>
+            <div class="player-controls">
+              <button class="btn-step" id="btn-step-back" title="Назад на 10 секунд" aria-label="Назад на 10 секунд">
+                <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12.066 11.2a1 1 0 000 1.6l5.334 4A1 1 0 0019 16V8a1 1 0 00-1.6-.8l-5.334 4zM4.066 11.2a1 1 0 000 1.6l5.334 4A1 1 0 0011 16V8a1 1 0 00-1.6-.8l-5.334 4z"></path></svg>
+              </button>
+              
+              <button class="btn-play" id="btn-play" title="Воспроизвести или пауза (пробел)" aria-label="Воспроизвести">
+                <svg id="play-icon" class="icon" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"></path></svg>
+                <svg id="pause-icon" class="icon hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"></path></svg>
+              </button>
+
+              <button class="btn-step" id="btn-step-forward" title="Вперёд на 10 секунд" aria-label="Вперёд на 10 секунд">
+                <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.934 12.8a1 1 0 000-1.6l-5.334-4A1 1 0 005 8v8a1 1 0 001.6.8l5.334-4zM19.934 12.8a1 1 0 000-1.6l-5.334-4A1 1 0 0013 8v8a1 1 0 001.6.8l5.334-4z"></path></svg>
+              </button>
+            </div>
+            <div class="scrub-section">
+              <span class="mono time-label" id="time-current">00:00</span>
+              <input type="range" class="scrub-bar" id="scrub-bar" min="0" max="0" step="0.1" value="0" aria-label="Место в песне" disabled />
+              <span class="mono time-label text-muted" id="time-total">00:00</span>
+            </div>
+            <div class="volume-section" title="Громкость">
+              <button class="btn-step" id="btn-volume-mute" title="Выключить или включить звук" aria-label="Выключить или включить звук">
+                <svg id="icon-vol-on" class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+                <svg id="icon-vol-muted" class="icon hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z M17 14l4-4m0 4l-4-4"></path></svg>
+              </button>
+              <input type="range" id="player-volume-slider" min="0" max="1" step="0.01" value="1" class="volume-slider" aria-label="Громкость" />
+            </div>
+            <div class="provider-label" id="provider-info-label"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- /fixes: Исправления тегов и обложек -->
+    <!-- ============================================================== -->
+    <section id="panel-staging" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h1 class="panel-title">Исправления</h1>
+          <p class="panel-desc">Файлы не меняются, пока вы не примените исправление. Применённое можно отменить.</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-secondary" id="btn-run-audit" title="Сверить теги и обложки с внешними базами">Проверить медиатеку</button>
+          <button type="button" class="btn btn-secondary hidden" id="btn-discard-all-staging">Отклонить все</button>
+          <button type="button" class="btn btn-primary hidden" id="btn-apply-all-staging">Применить все</button>
+        </div>
+      </div>
+
+      <div class="staging-toolbar">
+        <div class="segmented-control" id="staging-view-selector">
+          <button type="button" class="seg-btn active" data-view="pending">Ждут решения</button>
+          <button type="button" class="seg-btn" data-view="applied">Применённые</button>
+          <button type="button" class="seg-btn" data-view="ignored">Отклонённые</button>
+        </div>
+        <span class="form-hint audit-status" role="status"></span>
+      </div>
+      <div id="fix-filters" class="fix-filters"></div>
+
+      <div id="fix-progress" class="fix-progress hidden" role="status" aria-live="polite">
+        <span id="fix-progress-text"></span>
+        <progress aria-label="Ход действия"></progress>
+        <button type="button" class="btn btn-secondary" id="btn-stop-fixes">Остановить</button>
+      </div>
+
+      <div class="staging-cards" id="staging-cards-container"></div>
+
+      <div id="fix-bulk-bar" class="bulk-bar hidden" role="region" aria-label="Действия с отмеченными исправлениями">
+        <span id="fix-bulk-count" aria-live="polite"></span>
+        <button type="button" class="btn btn-secondary hidden" data-fix-bulk="all"></button>
+        <span class="bulk-actions">
+          <button type="button" class="btn btn-primary" data-fix-bulk="apply">Применить</button>
+          <button type="button" class="btn btn-secondary" data-fix-bulk="ignore">Отклонить</button>
+          <button type="button" class="btn btn-secondary" data-fix-bulk="restore">Вернуть</button>
+          <button type="button" class="btn btn-secondary" data-fix-bulk="undo">Отменить</button>
+          <button type="button" class="btn btn-secondary" data-fix-bulk="clear">Снять отметки</button>
+        </span>
+      </div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- /lyrics/queue: Очередь задач по текстам (раздел «Тексты») -->
+    <!-- ============================================================== -->
+    <section id="panel-jobs" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <a class="back-link" href="/lyrics">← Тексты</a>
+          <h1 class="panel-title">Задачи по текстам</h1>
+          <p class="panel-desc" id="queue-state"></p>
+        </div>
+        <div class="header-actions">
+          <span id="jobs-tools"></span>
+          <button type="button" class="btn btn-secondary" id="btn-toggle-worker-pause">Приостановить</button>
+        </div>
+      </div>
+      <nav class="segmented-control jobs-views" id="jobs-views" aria-label="Разделы задач"></nav>
+      <div class="jobs-list" id="jobs-list"><div class="cell-empty">Загрузка...</div></div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- /settings/<раздел>: Настройки (ключи, Navidrome, Music Assistant, обслуживание) -->
+    <!-- ============================================================== -->
+    <section id="panel-keys" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h1 class="panel-title">Настройки</h1>
+        </div>
+      </div>
+      <nav class="segmented-control settings-nav" aria-label="Разделы настроек">
+        <a class="seg-btn" data-settings="access" href="/settings/access">Приложение и доступ</a>
+        <a class="seg-btn" data-settings="library" href="/settings/library">Медиатека</a>
+        <a class="seg-btn" data-settings="speakers" href="/settings/speakers">Колонки</a>
+        <a class="seg-btn" data-settings="keys" href="/settings/keys">Сервисы и ключи</a>
+        <a class="seg-btn" data-settings="system" href="/settings/system">Система</a>
+      </nav>
+
+      <div class="settings-section" data-settings-section="keys">
+        <p class="panel-desc settings-lead">Ключи хранятся в зашифрованном виде. Несколько ключей одного сервиса используются по очереди.</p>
+        <div id="services-list"><div class="cell-empty">Загрузка...</div></div>
+        <div id="acoustic-panel"></div>
+      </div>
+
+      <div class="settings-section" data-settings-section="speakers" hidden>
+
+      <div class="cast-card">
+        <div class="cast-card-header">
+          <div>
+            <h2 class="cast-section-title cast-title-inline">Колонки через Music Assistant</h2>
+            <p class="panel-desc">
+              Играет музыку из приложения на колонках, подключённых к Music Assistant.
+            </p>
+          </div>
+          <span id="cast-status-badge" class="badge badge-muted">Проверка...</span>
+        </div>
+
+        <form id="form-cast" class="cast-form" autocomplete="off">
+          <div class="cast-grid">
+            <div class="form-group">
+              <label class="form-label" for="cast-url">Адрес Music Assistant</label>
+              <input type="url" id="cast-url" class="form-input mono" placeholder="http://192.168.1.10:8095" />
+              <span class="form-hint">Обычно порт 8095.</span>
+            </div>
+
+            <div class="form-group">
+              <div class="cast-label-row">
+                <label class="form-label" for="cast-token">Токен доступа</label>
+                <span id="cast-token-badge" class="cast-token-meta text-muted">Не задан</span>
+              </div>
+              <div class="cast-token-row">
+                <input
+                  type="text"
+                  id="cast-token"
+                  class="form-input mono masked-key-input"
+                  placeholder="Долгосрочный токен"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                />
+                <button type="button" class="btn btn-secondary hidden" id="btn-clear-cast-token" title="Удалить сохранённый токен">Удалить токен</button>
+              </div>
+              <span class="form-hint" id="cast-token-hint">Хранится в зашифрованном виде. Пустое поле оставит текущий токен.</span>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="cast-provider">Источник музыки в Music Assistant</label>
+            <select id="cast-provider" class="form-select"></select>
+            <span class="form-hint">Источник с файлами, который смотрит в ту же папку с музыкой, что и Navidrome.</span>
+          </div>
+
+          <fieldset class="form-group cast-players">
+            <legend class="form-label">Колонки, которые видны в приложении</legend>
+            <div id="cast-players-list" class="cast-players-grid form-hint">Колонки появятся после подключения к Music Assistant.</div>
+          </fieldset>
+
+          <div class="cast-footer">
+            <p id="cast-status" class="form-hint cast-status-text" role="status"></p>
+            <button type="submit" class="btn btn-primary" id="btn-save-cast">Проверить и сохранить</button>
+          </div>
+        </form>
+      </div>
+      </div>
+
+      <div class="settings-section" data-settings-section="library" hidden>
+        <div class="cast-card">
+          <div class="settings-row">
+            <div><strong>Каталог музыки</strong><span class="form-hint" id="service-library">Загрузка...</span></div>
+            <button type="button" class="btn btn-secondary" id="btn-sync-navidrome">Обновить сейчас</button>
+          </div>
+        </div>
+        <div id="layout-panel"></div>
+      </div>
+
+      <div class="settings-section" data-settings-section="library" hidden>
+
+      <div class="cast-card">
+        <div class="cast-card-header">
+          <div>
+            <h2 class="cast-section-title cast-title-inline">Учётная запись Navidrome для Studio</h2>
+            <p class="panel-desc">
+              Необязательно. Нужна, если Studio не видит часть музыки или обложек на диске. Заведите в Navidrome отдельного пользователя без прав администратора.
+            </p>
+          </div>
+          <span id="navidrome-account-badge" class="badge badge-muted">Проверка...</span>
+        </div>
+
+        <form id="form-navidrome-account" class="cast-form" autocomplete="off">
+          <div class="cast-grid">
+            <div class="form-group">
+              <label class="form-label" for="navidrome-username">Имя пользователя</label>
+              <input type="text" id="navidrome-username" class="form-input mono" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="navidrome-password">Пароль</label>
+              <input type="password" id="navidrome-password" class="form-input mono" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" />
+              <span class="form-hint">Хранится в зашифрованном виде.</span>
+            </div>
+          </div>
+          <div class="cast-footer">
+            <p id="navidrome-account-status" class="form-hint cast-status-text" role="status"></p>
+            <button type="button" class="btn btn-secondary hidden" id="btn-clear-navidrome-account">Удалить</button>
+            <button type="submit" class="btn btn-primary" id="btn-save-navidrome-account">Проверить и сохранить</button>
+          </div>
+        </form>
+      </div>
+      </div>
+
+      <div class="settings-section" data-settings-section="access" hidden>
+        <div class="cast-card">
+          <div class="cast-card-header">
+            <div>
+              <h2 class="cast-section-title cast-title-inline">Подключение приложения</h2>
+              <p class="panel-desc">Приложение poisq шифрует всё до Studio: CDN не видит логины, запросы и музыку.</p>
+            </div>
+            <span id="secure-status-badge" class="badge badge-muted" role="status">Проверка...</span>
+          </div>
+          <div id="secure-pairing" class="secure-pairing hidden">
+            <img id="secure-qr" class="secure-qr" alt="QR для подключения приложения poisq" width="200" height="200" />
+            <div>
+              <ol class="secure-steps">
+                <li>Откройте форму входа в приложении, затем «Дополнительно» → «Сканировать QR poisq».</li>
+                <li>Сверьте эмодзи. Если они отличаются, не входите.
+                  <span id="secure-emoji" class="secure-emoji" role="img" aria-label="Эмодзи ключа"></span></li>
+                <li>Введите имя и пароль Navidrome.</li>
+              </ol>
+              <button type="button" class="btn btn-secondary secure-copy" id="btn-copy-pairing" title="Если камера недоступна: вставьте код в окне сканера">Скопировать код</button>
+            </div>
+          </div>
+          <form id="form-secure" class="cast-form" autocomplete="off">
+            <div class="form-group">
+              <label class="form-label" for="secure-origin">Внешний адрес</label>
+              <div class="cast-token-row">
+                <input type="url" id="secure-origin" class="form-input mono" placeholder="https://music.example.com" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="secure-origin-hint" />
+                <button type="submit" class="btn btn-primary" id="btn-save-secure">Включить</button>
+              </div>
+              <span class="form-hint" id="secure-origin-hint">Адрес, по которому poisq доступен из интернета. Только https, без пути.</span>
+            </div>
+            <p id="secure-status" class="form-hint settings-error" role="alert"></p>
+          </form>
+        </div>
+
+        <div class="cast-card">
+          <div class="cast-card-header">
+            <div>
+              <h2 class="cast-section-title cast-title-inline">Вход из интернета</h2>
+              <p class="panel-desc">Кого пускать через публичный адрес. На домашнюю сеть настройка не влияет.</p>
+            </div>
+            <span id="public-access-badge" class="badge badge-muted" role="status">Проверка...</span>
+          </div>
+          <form id="form-public-access" class="cast-form" autocomplete="off">
+            <fieldset class="choice-list">
+              <legend class="sr-only">Режим входа из интернета</legend>
+              <label class="choice"><input type="radio" name="access-mode" value="all" />
+                <span><strong>Только защищённый вход</strong><span class="form-hint">Только приложение poisq, подключённое по QR. Остальным отказ даже с верным паролем.</span></span></label>
+              <label class="choice"><input type="radio" name="access-mode" value="users" />
+                <span><strong>Только защищённый вход для выбранных аккаунтов</strong><span class="form-hint">Остальные аккаунты входят как обычно.</span></span></label>
+              <div id="access-users-row" class="choice-extra hidden">
+                <label class="form-label" for="secure-only-users">Имена пользователей Navidrome через запятую</label>
+                <input type="text" id="secure-only-users" class="form-input mono" placeholder="alice, bob" autocomplete="off" autocapitalize="off" spellcheck="false" />
+              </div>
+              <label class="choice"><input type="radio" name="access-mode" value="open" />
+                <span><strong>Любые Subsonic-клиенты</strong><span class="form-hint">Пароли обычных клиентов видны CDN.</span></span></label>
+              <div id="access-web-row" class="choice-extra hidden">
+                <label class="metadata-checkbox"><input type="checkbox" id="public-access-navidrome-web" /> Открыть и веб-интерфейс Navidrome (небезопасно)</label>
+              </div>
+            </fieldset>
+            <div class="cast-footer">
+              <p id="public-access-status" class="form-hint cast-status-text settings-error" role="alert"></p>
+              <button type="submit" class="btn btn-primary" id="btn-save-access">Сохранить</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="cast-card">
+          <div class="cast-card-header">
+            <h2 class="cast-section-title cast-title-inline">Устройства</h2>
+            <span id="secure-devices-badge" class="badge badge-muted">0</span>
+          </div>
+          <div id="secure-devices" class="form-hint" aria-live="polite">Загрузка...</div>
+        </div>
+
+        <div id="secure-key-card" class="cast-card hidden">
+          <div class="cast-card-header">
+            <div>
+              <h2 class="cast-section-title cast-title-inline">Ключ сервера</h2>
+              <p class="panel-desc">Подтверждает приложению, что это ваш сервер. Обновлять вручную не нужно: рабочий ключ меняется сам.</p>
+            </div>
+          </div>
+          <dl class="settings-facts">
+            <div><dt>Отпечаток</dt><dd id="secure-fingerprint" class="mono"></dd></div>
+            <div><dt>Рабочий ключ</dt><dd id="secure-epoch"></dd></div>
+          </dl>
+          <div class="settings-row">
+            <div><strong>Сбросить ключ</strong><span class="form-hint">Если ключ мог попасть к чужим. Все устройства отключатся сразу, подключать их нужно заново по новому QR.</span></div>
+            <button type="button" class="btn btn-danger-outline" id="btn-reset-secure-key">Сбросить ключ</button>
+          </div>
+          <div class="settings-row" id="secure-disable-row">
+            <div><strong>Выключить защищённое подключение</strong><span class="form-hint">Подключения по QR перестанут работать. Ключ и устройства сохранятся.</span></div>
+            <button type="button" class="btn btn-secondary" id="btn-disable-secure">Выключить</button>
+          </div>
+        </div>
+
+        <details class="settings-help">
+          <summary>Справка</summary>
+          <h3>Что защищено</h3>
+          <p>Логин, пароль, запросы, обложки, музыка и загрузки. CDN видит только IP-адрес, время, объём трафика и домен.</p>
+          <h3>Можно ли показывать QR</h3>
+          <p>Секретов в нём нет, но подключаться по нему должны только ваши пользователи. Эмодзи защищают от подменённого QR.</p>
+          <h3>Сторонние клиенты дома</h3>
+          <p>Подключаются к домашнему порту Studio (переменная <span class="mono">LAN_LISTEN_ADDR</span>, например <span class="mono">:4536</span>). Порты <span class="mono">4535</span> и <span class="mono">4536</span> нельзя пробрасывать в интернет, в том числе через FRP.</p>
+          <h3>Режим для выбранных аккаунтов</h3>
+          <p>Запросы без имени пользователя (вход по apiKey) в этом режиме из интернета не принимаются.</p>
+          <h3>Отзыв, пароль или сброс ключа</h3>
+          <p>Потерян телефон: отзовите устройство. Узнали пароль: смените его в Navidrome, устройства этого пользователя отключатся при следующей проверке входа. Утекли файлы сервера или резервная копия с ключом: сбросьте ключ и смените пароли.</p>
+        </details>
+      </div>
+
+      <div class="settings-section" data-settings-section="library" hidden>
+        <div class="cast-card">
+          <div class="cast-card-header">
+            <div>
+              <h2 class="cast-section-title cast-title-inline">Порядок источников</h2>
+              <p class="panel-desc">Если источники расходятся, значение берётся у того, чей приоритет выше. Защищённые поля не меняются.</p>
+            </div>
+          </div>
+          <div id="metadata-policy-rules" class="metadata-policy-rules"></div>
+          <div class="metadata-policy-actions">
+            <button type="button" class="btn btn-primary" id="btn-save-metadata-policy">Сохранить порядок</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-section" data-settings-section="system" hidden>
+        <div class="cast-card">
+          <div class="cast-card-header">
+            <div>
+              <h2 class="cast-section-title cast-title-inline">Состояние</h2>
+              <p class="panel-desc">Фоновая работа Studio. Обычно вмешиваться не нужно.</p>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div><strong>Задачи по текстам</strong><span class="form-hint" id="service-queue">Загрузка...</span></div>
+            <a class="btn btn-secondary" href="/lyrics/queue">Открыть задачи</a>
+          </div>
+          <div class="settings-row">
+            <div><strong>Начало работы</strong><span class="form-hint">Четыре шага настройки на странице «Медиатека».</span></div>
+            <button type="button" class="btn btn-secondary" id="btn-show-setup">Показать</button>
+          </div>
+          <div class="settings-row">
+            <div><strong>Запись файлов</strong><span class="form-hint" id="service-writeback">Загрузка...</span></div>
+          </div>
+          <div class="settings-row">
+            <div><strong>Точные тайминги</strong><span class="form-hint" id="service-aligner">Загрузка...</span></div>
+          </div>
+        </div>
+        <div class="cast-card">
+          <div class="cast-card-header">
+            <div>
+              <h2 class="cast-section-title cast-title-inline">Очистка</h2>
+              <p class="panel-desc">Музыкальные файлы и Navidrome не изменятся.</p>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div><strong>Очистить все тексты песен</strong><span class="form-hint">Тексты, найденные и сохранённые Studio, их файлы .lrc и очередь поиска. Ваши собственные .lrc, которые лежали в папках раньше, останутся.</span></div>
+            <button type="button" class="btn btn-danger-outline" id="btn-clear-lyrics">Очистить...</button>
+          </div>
+          <div class="settings-row">
+            <div><strong>Очистить автоматические биографии</strong><span class="form-hint">Новые соберутся, когда исполнителя откроют в приложении. Ручные описания сохранятся.</span></div>
+            <button type="button" class="btn btn-danger-outline" id="btn-reset-biography-cache">Очистить...</button>
+          </div>
+          <div class="settings-row">
+            <div><strong>Удалить данные Studio</strong><span class="form-hint">Исправления, история и блокировки полей, биографии (включая ручные), очередь и найденные тексты. Файлы .lrc, ключи, подключённые устройства и настройки останутся.</span></div>
+            <button type="button" class="btn btn-danger-outline" id="btn-reset-db">Удалить данные...</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Модальное окно добавления API-ключа (Без подсказок паролей браузера) -->
+  <div id="modal-add-key" class="modal-overlay hidden">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="key-modal-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="key-modal-title">Добавить ключ</h2>
+        <button type="button" class="modal-close-btn" id="btn-close-key-modal" aria-label="Закрыть">&times;</button>
+      </div>
+      <form id="form-add-key" class="modal-form" autocomplete="off">
+        <div class="form-group">
+          <label class="form-label" for="key-provider">Сервис</label>
+          <select id="key-provider" class="form-select" required></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="key-secret">Ключ или токен</label>
+          <!-- Не password: браузерные менеджеры паролей не должны предлагать его сохранить -->
+          <input type="text" id="key-secret" class="form-input mono masked-key-input" required aria-describedby="key-error"
+            autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+            name="poisq_api_token_no_password" data-1p-ignore="true" data-lpignore="true" />
+          <p id="key-error" class="form-hint text-red" role="alert"></p>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="key-label">Название для себя (необязательно)</label>
+          <input type="text" id="key-label" class="form-input" maxlength="64" placeholder="Например, основной" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-key">Отмена</button>
+          <button type="submit" class="btn btn-primary" id="btn-submit-key">Сохранить ключ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Полноэкранный Lightbox для просмотра и перелистывания обложек (Было / Станет / Варианты) -->
+  <div id="modal-cover-lightbox" class="lightbox-overlay hidden" tabindex="-1">
+    <div class="lightbox-container">
+      <div class="lightbox-topbar">
+        <div class="lightbox-badge-group">
+          <span class="lightbox-badge" id="lightbox-badge-type">Станет (Новый cover.jpg)</span>
+          <span class="lightbox-res-badge" id="lightbox-badge-res">3000×3000 px · Apple Music / iTunes</span>
+        </div>
+        <div class="lightbox-controls-top">
+          <button class="lightbox-btn" id="lightbox-btn-prev" title="Предыдущая обложка (←)">‹</button>
+          <span class="lightbox-counter" id="lightbox-counter">1 / 2</span>
+          <button class="lightbox-btn" id="lightbox-btn-next" title="Следующая обложка (→)">›</button>
+          <button class="lightbox-close-btn" id="lightbox-btn-close" title="Закрыть (Esc)">&times;</button>
+        </div>
+      </div>
+      <div class="lightbox-body">
+        <button class="lightbox-nav-arrow arrow-left" id="lightbox-nav-left" title="Назад (←)">‹</button>
+        <div class="lightbox-image-wrapper">
+          <img id="lightbox-img" class="lightbox-img" src="" alt="Обложка" />
+          <div id="lightbox-empty-state" class="lightbox-empty-state hidden">
+            <span>Файл отсутствует на диске</span>
+          </div>
+        </div>
+        <button class="lightbox-nav-arrow arrow-right" id="lightbox-nav-right" title="Вперед (→)">›</button>
+      </div>
+      <div class="lightbox-bottombar">
+        <div class="lightbox-tabs" id="lightbox-tabs">
+          <!-- Динамические переключатели [Было] [Станет] [Вариант 1] -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Контейнер Toast-уведомлений -->
+  <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
+
+  <script src="/entity.js?v=1.2.0"></script>
+  <script src="/fixes.js?v=1.0.0"></script>
+  <script src="/lyrics.js?v=1.1.0"></script>
+  <script src="/tasks.js?v=1.1.0"></script>
+  <script src="/settings.js?v=1.0.0"></script>
+  <script src="/app.js?v=2.14.0"></script>
+  <script src="/timeline-editor.js?v=9.0.0"></script>
+</body>
+</html>

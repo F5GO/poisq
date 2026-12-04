@@ -1,0 +1,518 @@
+/*
+ * poisq Studio — Слой поверхностей «Мастеринг» (Flat Surfaces & Density)
+ *
+ * Что делает этот код и для чего он нужен:
+ * Подключается последним и приводит компоненты к единому плоскому языку:
+ * панели — это поверхность с границей 1 px и радиусом 8 px, без теней и стекла.
+ * Таблицы плотные (строка 40 px), заголовки колонок — обычным регистром.
+ * Выбранное состояние показывает инверсия (чернила) или акцентная линия,
+ * а не цветная заливка.
+ */
+
+/* ---------- Панели ---------- */
+.table-wrapper,
+.karaoke-layout,
+.staging-card,
+.artist-card,
+.album-card,
+.cover-cand-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.modal-card {
+  background: var(--bg-surface-elevated);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+}
+
+.modal-overlay,
+.modal-backdrop,
+.drawer-overlay {
+  background: var(--overlay);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.drawer-panel {
+  background: var(--bg-surface-elevated);
+  border-radius: 0;
+  box-shadow: var(--shadow-drawer);
+}
+
+/* ---------- Таблицы ---------- */
+.data-table thead th {
+  background: var(--bg-surface-secondary);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 10px 14px;
+}
+
+.data-table td { padding: 9px 14px; }
+
+.data-table tbody tr:hover { background-color: var(--bg-hover); }
+
+.col-num { font-family: var(--font-mono); }
+
+/* ---------- Поиск и поля ---------- */
+.search-field {
+  height: 40px;
+  border-radius: var(--radius-md);
+  box-shadow: none;
+  backdrop-filter: none;
+  background-color: var(--bg-surface);
+  border-color: var(--border-medium);
+}
+
+.search-field:focus,
+.form-input:focus,
+.form-select:focus {
+  border-color: var(--signal);
+  box-shadow: 0 0 0 3px var(--border-focus);
+}
+
+.search-compact { height: 34px; }
+
+/* ---------- Сегменты и фильтры: выбранное — инверсия ---------- */
+.segmented-control {
+  background: var(--bg-surface-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 3px;
+  backdrop-filter: none;
+}
+
+.seg-btn {
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 4px 14px;
+}
+
+.seg-btn.active {
+  background: var(--text-primary);
+  color: var(--text-inverse);
+  box-shadow: none;
+  font-weight: 500;
+}
+
+.filter-pill {
+  background: transparent;
+  backdrop-filter: none;
+  border-radius: var(--radius-md);
+  padding: 4px 12px;
+  font-size: 12.5px;
+}
+
+.filter-pill.active {
+  background: var(--signal-soft);
+  color: var(--signal-text);
+  border-color: var(--signal-border);
+  font-weight: 500;
+}
+
+/* ---------- Караоке ---------- */
+.karaoke-layout {
+  height: calc(100vh - 150px);
+  max-height: calc(100vh - 150px);
+}
+
+.karaoke-sidebar { background: var(--bg-surface-secondary); }
+
+.sidebar-header { background: var(--bg-surface-secondary); }
+
+.sidebar-track-item { border-radius: var(--radius-md); }
+
+.sidebar-track-item.active {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-medium);
+  box-shadow: none;
+}
+
+.sidebar-track-item.active::before,
+.lyric-line.active::before {
+  background: var(--signal);
+  border-radius: 0;
+  width: 3px;
+}
+
+.lyric-line:hover { background-color: var(--bg-hover); }
+
+.lyric-line.active {
+  background: var(--bg-surface-elevated);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+  transform: none;
+}
+
+.btn-play {
+  background: var(--signal-strong);
+  border-radius: var(--radius-round);
+  box-shadow: none;
+}
+
+.btn-play:hover {
+  background: var(--signal-hover);
+  box-shadow: none;
+  transform: none;
+}
+
+.scrub-progress { background: var(--signal); }
+
+.scrub-bar { border-radius: 2px; }
+
+/* ---------- Мобильная раскладка ---------- */
+@media (max-width: 720px) {
+  .main-content { padding: 20px 16px 48px; }
+  .table-wrapper { overflow-x: auto; }
+  .karaoke-layout { flex-direction: column; height: auto; max-height: none; }
+  .karaoke-sidebar { width: 100%; max-height: 260px; border-right: none; border-bottom: 1px solid var(--border-subtle); }
+  .filter-row { flex-wrap: wrap; }
+  .search-input-wrap { flex-basis: 100%; max-width: none; }
+}
+
+/* ---------- Знак poisq в заглушках и ярлык AI ---------- */
+.mark-ph { fill: var(--text-muted); opacity: 0.7; }
+.mark-ph .mark-live { fill: var(--signal); }
+
+.ai-sparkle {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 1px 4px;
+  border: 1px solid var(--signal-border);
+  border-radius: var(--radius-xs);
+  color: var(--signal-text);
+}
+
+.cover-ai-resolve-btn {
+  background: var(--signal-soft);
+  color: var(--signal-text);
+  border: 1px solid var(--signal-border);
+  font-weight: 500;
+}
+
+.cover-ai-resolve-btn:hover {
+  background: var(--signal-soft);
+  border-color: var(--signal);
+}
+
+/* ---------- Статусы: текст и маркер вместо плашек ----------
+ * Состояние читается по форме маркера, а не только по цвету, поэтому
+ * колонка работает и в монохромной палитре:
+ *   заполненная точка — готово, половина — частично, кольцо — нужно действие. */
+.badge-audit-ok,
+.badge-audit-queued,
+.badge-audit-processing,
+.badge-lyric-btn,
+.badge-lyric-btn.synced,
+.badge-lyric-btn.plain,
+.badge-lyric-btn.none {
+  gap: 8px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.badge-audit-ok::before,
+.badge-audit-queued::before,
+.badge-audit-processing::before,
+.badge-lyric-btn::before {
+  content: '';
+  flex: none;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-round);
+  background: currentColor;
+  color: var(--text-primary);
+}
+
+.badge-audit-ok::before { color: var(--color-emerald); }
+
+.badge-lyric-btn.synced::before { color: var(--signal); }
+
+/* Частично: половина заливки внутри кольца */
+.badge-audit-processing::before,
+.badge-lyric-btn.plain::before {
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+  box-shadow: inset 0 0 0 1px currentColor;
+  color: var(--text-secondary);
+}
+
+/* Нужно действие: пустое кольцо */
+.badge-audit-queued::before,
+.badge-lyric-btn.none::before {
+  background: none;
+  box-shadow: inset 0 0 0 1px currentColor;
+  color: var(--text-muted);
+}
+
+.badge-audit-queued { color: var(--text-primary); }
+
+.badge-lyric-btn.none { color: var(--text-muted); }
+
+.badge-lyric-btn:hover {
+  transform: none;
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Медиатека: сводка, список, массовые действия ---------- */
+.library-issues {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.library-issues.hidden,
+.library-scope.hidden,
+.library-audit.hidden,
+.bulk-bar.hidden,
+.bulk-bar .hidden { display: none; }
+
+.issue-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.issue-card.active { border-color: var(--signal); }
+
+.issue-show,
+.row-title,
+.th-sort,
+.need-btn {
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.issue-show { display: flex; flex-direction: column; font-size: 13px; }
+
+.issue-count { font-size: 22px; line-height: 1.2; }
+
+.issue-none { grid-column: 1 / -1; color: var(--text-secondary); font-size: 13px; }
+
+.library-audit { margin-bottom: 16px; }
+
+.library-scope { margin-bottom: 16px; }
+
+.library-scope-title { font-size: 20px; font-weight: 500; overflow-wrap: anywhere; }
+
+.artist-card,
+.album-card { color: inherit; text-decoration: none; }
+
+.tracks-table .col-check { width: 44px; text-align: center; }
+
+.tracks-table input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--signal-strong); cursor: pointer; }
+
+.tracks-table tbody tr { cursor: pointer; }
+
+.tracks-table tr.selected { background: var(--bg-hover); }
+
+.th-sort + .th-sort { margin-left: 12px; }
+
+.th-sort:hover,
+.row-title:hover,
+.row-artist:hover,
+.row-link:hover,
+.issue-show:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.row-title { display: block; font-weight: 600; overflow-wrap: anywhere; }
+
+.row-artist { font-size: 12px; color: var(--text-muted); text-decoration: none; }
+
+.row-link { color: var(--text-secondary); text-decoration: none; }
+
+.tracks-table .col-time { color: var(--text-muted); white-space: nowrap; }
+
+.tracks-table .badge-lyric-btn { text-decoration: none; white-space: nowrap; }
+
+.needs { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.need-btn,
+.need-busy {
+  padding: 4px 10px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.need-btn:hover { background: var(--bg-hover); border-color: var(--text-muted); }
+
+.need-btn:disabled { opacity: 0.45; cursor: default; }
+
+.need-busy { border-color: transparent; color: var(--text-muted); text-decoration: none; }
+
+.bulk-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  font-size: 13px;
+}
+
+.bulk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+
+@media (max-width: 720px) {
+  .tracks-table .col-album,
+  .tracks-table .col-time,
+  .tracks-table .col-lyrics { display: none; }
+  .tracks-table td,
+  .tracks-table th { padding-left: 8px; padding-right: 8px; }
+  .tracks-table .col-check { width: 36px; }
+  .tracks-table input[type="checkbox"] { width: 20px; height: 20px; }
+  .need-btn { padding: 8px 10px; }
+  .library-issues { grid-template-columns: 1fr; gap: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-surface); }
+  .issue-card { padding: 6px 6px 6px 14px; border: none; border-radius: 0; }
+  .issue-card + .issue-card { border-top: 1px solid var(--border-subtle); }
+  .issue-card.active { background: var(--bg-hover); }
+  .issue-card .btn { padding: 0 10px; }
+  .issue-show { flex-direction: row; gap: 8px; min-height: 36px; align-items: center; }
+  .issue-count { font-size: 15px; }
+  .issue-none { padding: 12px 14px; }
+  .bulk-bar .btn { padding: 0 10px; font-size: 12px; }
+  .bulk-actions { margin-left: 0; }
+  #lyrics-filter-pills { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+  .filter-pill { flex: none; }
+}
+
+/* ---------- Страницы трека, альбома и исполнителя ---------- */
+.entity-head { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+
+.entity-name { flex: 1 1 220px; min-width: 0; }
+
+.entity-name .panel-title { overflow-wrap: anywhere; }
+
+.entity-name a { color: inherit; }
+
+.entity-cover { width: 88px; height: 88px; flex: none; border-radius: var(--radius-md); background: var(--bg-subtle); overflow: hidden; }
+
+.entity-cover.round { border-radius: var(--radius-round); }
+
+.entity-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.entity-tabs { margin-bottom: 20px; max-width: 100%; overflow-x: auto; }
+
+.entity-tabs .seg-btn { text-decoration: none; white-space: nowrap; }
+
+.entity-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 20px; align-items: start; }
+
+.entity-card,
+.entity-panel { padding: 16px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
+
+.entity-panel.hidden,
+#library-tools.hidden { display: none; }
+
+.entity-card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+
+.entity-card h2 { font-size: 14px; font-weight: 500; }
+
+.entity-card p { font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.acoustic-candidates { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.acoustic-candidates li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.acoustic-candidates .btn { flex-shrink: 0; }
+
+.entity-card .form-group,
+.entity-card .metadata-artwork-list,
+.entity-card .metadata-similar-list { width: 100%; margin: 0; }
+
+.entity-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 24px; font-size: 13px; }
+
+.entity-facts dt { color: var(--text-muted); font-size: 12px; }
+
+.entity-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+.entity-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+
+.entity-head .entity-actions { margin: 0; }
+
+.entity-lyrics { padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 14px; line-height: 1.7; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
+
+.entity-note { padding: 10px 14px; margin-bottom: 16px; font-size: 13px; background: var(--color-amber-bg); border: 1px solid var(--color-amber-border); border-radius: var(--radius-md); }
+
+.entity-note a,
+.entity-card p a,
+.cell-empty a,
+.library-audit a { color: inherit; }
+
+.entity-pills { margin-bottom: 16px; }
+
+.entity-pills .filter-pill { text-decoration: none; }
+
+.in-scope > .panel-header,
+.in-section > .filter-row,
+.in-section > .view-switch-row,
+.in-section > .bulk-bar,
+.in-section > #library-view-content { display: none; }
+
+.in-scope #view-mode-selector { display: none; }
+
+#tag-form { padding: 16px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
+
+.tag-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; }
+
+.tag-row { margin: 0; min-width: 0; }
+
+.tag-row.wide { grid-column: 1 / -1; }
+
+.tag-row-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+
+.tag-row-head .form-label { margin: 0; }
+
+.tag-row textarea { height: auto; min-height: 76px; padding: 10px 12px; resize: vertical; }
+
+.tag-lock { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; background: none; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--text-muted); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+
+.tag-lock:hover { border-color: var(--border-medium); color: var(--text-primary); }
+
+.tag-lock.locked { color: var(--text-primary); border-color: var(--border-medium); }
+
+.tag-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
+
+.tag-more { margin-top: 18px; }
+
+.tag-more summary { cursor: pointer; font-size: 13px; font-weight: 500; padding: 6px 0; margin-bottom: 8px; }
+
+.tag-save { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 18px -16px -16px; padding: 12px 16px; background: var(--bg-surface); border-top: 1px solid var(--border-subtle); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+
+.row-title { color: inherit; text-decoration: none; }
+
+@media (max-width: 720px) {
+  .tag-grid { grid-template-columns: minmax(0, 1fr); }
+  .entity-cover { width: 64px; height: 64px; }
+  .tag-lock { min-height: 36px; }
+}

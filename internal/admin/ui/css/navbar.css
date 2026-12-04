@@ -1,0 +1,240 @@
+/*
+ * poisq Studio — Навигационная панель (Navbar & Branding)
+ *
+ * Что делает этот код и для чего он нужен:
+ * Плоская верхняя полоса на всю ширину с границей снизу. Знак poisq — четыре
+ * столбика эквалайзера, последний окрашен акцентом. Активная вкладка отмечена
+ * линией-акцентом снизу, как маркер на шкале; счётчики очередей — моноширинные.
+ */
+
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--navbar-bg);
+  border-bottom: 1px solid var(--navbar-border);
+}
+
+.nav-container {
+  width: 100%;
+  min-width: 0;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 24px;
+  height: 52px;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.nav-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.brand-icon-wrap {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brand-mark-img {
+  width: 22px;
+  height: 22px;
+  display: block;
+  fill: var(--text-primary);
+}
+
+.brand-mark-img .mark-live { fill: var(--signal); }
+
+.brand-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.brand-name {
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.brand-sub {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+/* Вкладки */
+.nav-links {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+
+.nav-links::-webkit-scrollbar { display: none; }
+
+.nav-tab {
+  position: relative;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 0 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  transition: color 0.12s ease;
+  user-select: none;
+}
+
+.nav-tab:hover { color: var(--text-primary); }
+
+.nav-tab.active {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.nav-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  background: var(--signal);
+}
+
+.badge-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.badge-count.has-items {
+  background: var(--color-amber-bg);
+  border-color: var(--color-amber-border);
+  color: var(--color-amber);
+}
+
+/* Правый кластер */
+.nav-right-cluster {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.nav-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 7px;
+  height: 8px;
+  border-radius: var(--radius-round);
+  background-color: var(--color-emerald);
+}
+
+.theme-toggle-btn {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.theme-toggle-btn:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-hover);
+  border-color: var(--border-medium);
+}
+
+.theme-toggle-btn svg { width: 16px; height: 16px; }
+
+@media (max-width: 960px) {
+  .nav-container {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 8px 16px 0;
+    gap: 0 16px;
+    max-width: 100vw;
+    overflow: hidden;
+  }
+  .nav-brand { height: 36px; }
+  .nav-right-cluster { height: 36px; margin-left: auto; }
+  .nav-links { order: 3; width: 100%; }
+  .nav-tab { height: 40px; }
+  .nav-status { display: none; }
+}
+
+@media (max-width: 420px) {
+  .brand-sub { display: none; }
+  .nav-tab { padding: 0 10px; }
+}
+
+/* Вкладки и бренд — ссылки с адресами страниц: убираем подчёркивание и цвет ссылки */
+a.nav-tab, a.nav-brand, a.seg-btn { text-decoration: none; color: inherit; }
+a.nav-tab { color: var(--text-secondary); }
+a.nav-tab.active, a.nav-tab:hover { color: var(--text-primary); }
+
+/* Строка об исчерпанном лимите ИИ */
+.ai-limit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  padding: 10px 16px;
+  background: var(--color-amber-bg);
+  border-bottom: 1px solid var(--color-amber-border);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.ai-limit-bar.hidden { display: none; }
+
+.ai-limit-bar a { color: inherit; text-decoration: underline; }
+
+/* Четыре раздела помещаются на телефоне целиком, без прокрутки меню */
+@media (max-width: 480px) {
+  .nav-links { justify-content: space-between; gap: 0; }
+  .nav-tab { padding-left: 4px; padding-right: 4px; font-size: 13px; gap: 4px; }
+  .nav-tab .badge-count { padding: 0 4px; min-width: 0; font-size: 11px; }
+}

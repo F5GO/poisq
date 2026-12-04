@@ -1,0 +1,230 @@
+/*
+ * poisq Studio — Буфер Staging и Сравнение обложек (Staging Picard & Covers)
+ * 
+ * Что делает этот код и для чего он нужен:
+ * Стилизует карточки безопасного буфера Staging:
+ * - Наглядное side-by-side сравнение обложек (Было / Станет) с характеристиками разрешения и размера;
+ * - Галерея альтернативных обложек MusicBrainz / Apple Music;
+ * - Сетка визуализации изменений метатегов (CP1251, канонизация имен артистов);
+ * - Кнопки подтверждения и отката предложений.
+ */
+
+.staging-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.staging-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.diff-val-old {
+  color: var(--color-red);
+  background: var(--color-red-bg);
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  display: inline-block;
+  word-break: break-word;
+}
+
+.diff-val-new {
+  color: var(--color-emerald);
+  background: var(--color-emerald-bg);
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  display: inline-block;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+/* Side-by-Side сравнение обложек */
+.cover-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.cover-side-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  position: relative;
+  cursor: pointer;
+  transition: color 0.14s var(--ease-out), background-color 0.14s var(--ease-out), border-color 0.14s var(--ease-out), opacity 0.14s var(--ease-out), transform 0.14s var(--ease-out);
+}
+
+.cover-side-card:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-medium);
+}
+
+.cover-side-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.cover-side-img {
+  width: 140px;
+  height: 140px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  box-shadow: var(--shadow-sm);
+  background: #000000;
+}
+
+.cover-side-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 8px;
+}
+
+/* Галерея альтернативных кандидатов */
+.cover-candidates-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.cover-cand-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  position: relative;
+  cursor: pointer;
+  transition: color 0.14s var(--ease-out), background-color 0.14s var(--ease-out), border-color 0.14s var(--ease-out), opacity 0.14s var(--ease-out), transform 0.14s var(--ease-out);
+}
+
+.cover-cand-card:hover {
+  border-color: var(--poisq-blue);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.cover-cand-thumb {
+  width: 80px;
+  height: 80px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.cover-cand-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.staging-load-more {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 20px;
+}
+
+/* Группы по альбомам */
+.fix-filters { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 16px; }
+
+.fix-filters:empty { display: none; }
+
+.fix-filters .filter-pill { text-decoration: none; }
+
+.fix-group { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
+
+.fix-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; }
+
+.fix-group-head .entity-cover { width: 44px; height: 44px; border-radius: var(--radius-sm); }
+
+.fix-group-name { display: flex; flex-direction: column; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+
+.fix-group-name a,
+.fix-title a,
+.fix-tracks a { color: inherit; text-decoration: none; }
+
+.fix-group-name a:hover,
+.fix-title a:hover,
+.fix-tracks a:hover { text-decoration: underline; }
+
+.fix-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--border-subtle); }
+
+.fix-row.selected { background: var(--bg-hover); }
+
+.fix-check { flex: none; padding: 2px; cursor: pointer; }
+
+.fix-check input { width: 16px; height: 16px; accent-color: var(--signal-strong); cursor: pointer; }
+
+.fix-main { flex: 1; min-width: 0; }
+
+.fix-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; }
+
+.fix-track { color: var(--text-secondary); overflow-wrap: anywhere; }
+
+.fix-warn { padding: 1px 8px; border: 1px solid var(--border-medium); border-radius: var(--radius-pill); font-size: 12px; }
+
+.fix-more { padding: 0; border: none; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; }
+
+.fix-more:hover { color: var(--text-primary); }
+
+.fix-tracks { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); }
+
+.fix-tracks.hidden,
+.fix-progress.hidden { display: none; }
+
+.fix-changes { display: grid; gap: 4px; margin: 6px 0 0; font-size: 13px; }
+
+.fix-moves { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; }
+
+.fix-moves li { overflow-wrap: anywhere; }
+
+.fix-changes div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; }
+
+.fix-changes dt { color: var(--text-muted); }
+
+.fix-changes dd { margin: 0; overflow-wrap: anywhere; }
+
+.fix-changes .is-minor .diff-val-old,
+.fix-changes .is-minor .diff-val-new { color: var(--text-secondary); background: var(--bg-subtle); font-weight: 400; }
+
+.fix-summary { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; padding: 0; list-style: none; }
+
+.fix-summary li { padding: 2px 8px; font-size: 12px; font-weight: 500; color: var(--text-primary); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: 999px; }
+
+.fix-buttons { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+
+.fix-rest { padding: 0 14px 12px; }
+
+.fix-cover-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+
+.cover-open { padding: 0; border: none; background: none; cursor: zoom-in; }
+
+.fix-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px; background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-lg); position: sticky; top: 60px; z-index: 20; }
+
+.fix-progress progress { flex: 1 1 160px; accent-color: var(--signal-strong); }
+
+@media (max-width: 720px) {
+  .fix-row { flex-wrap: wrap; }
+  .fix-main { flex-basis: calc(100% - 40px); }
+  .fix-row > .fix-buttons { width: 100%; padding-left: 32px; }
+  .fix-changes div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .fix-check input { width: 20px; height: 20px; }
+  .fix-filters .filter-pills { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+  .fix-progress { top: 88px; }
+}

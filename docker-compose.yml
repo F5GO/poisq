@@ -1,0 +1,84 @@
+# Конфигурация Docker Compose для совместного развертывания Navidrome и poisq
+# с общим доступом к базе данных (/data) и папке медиатеки (/music).
+services:
+  # Официальный музыкальный сервер Navidrome
+  navidrome:
+    image: deluan/navidrome:latest
+    container_name: navidrome
+    # user: 1000:1000 # Опционально: укажите UID:GID владельца папки с музыкой
+    restart: unless-stopped
+    environment:
+      ND_SCANSCHEDULE: "15m"
+      ND_LOGLEVEL: "info"
+      ND_SESSIONTIMEOUT: "24h"
+      ND_BASEURL: ""
+    volumes:
+      - /path/to/your/music:/music:ro # Navidrome читает теги, обложки и .lrc файлы из /music
+      - navidrome_data:/data
+    # Порт Navidrome не публикуется: к нему ходит только poisq по docker-сети. Дома обычные клиенты и веб-интерфейс
+    # Navidrome доступны через домашний порт poisq (:4536). Опубликуйте 4533 снова, только если нужен прямой доступ.
+    # ports:
+    #   - "4533:4533"
+
+  # Умный поисковый прокси (:4534) и AI-комбайн для медиатеки (:4535)
+  poisq:
+    image: ghcr.io/f5go/poisq:latest
+    container_name: poisq
+    restart: unless-stopped
+    depends_on:
+      - navidrome
+    ports:
+      # Публичный порт — Subsonic и Secure Transport; FRP пробрасывает в интернет только его
+      - "4534:4534"
+      # Домашний порт — прозрачный прокси без шифрования для домашней сети; FRP его НЕ пробрасывает
+      - "4536:4536"
+      # Внутренний порт веб-админки — доступен только с localhost / SSH-туннеля / VPN
+      - "127.0.0.1:4535:4535"
+    environment:
+      LISTEN_ADDR: ":4534"
+      ADMIN_LISTEN_ADDR: ":4535"
+      LAN_LISTEN_ADDR: ":4536"
+      NAVIDROME_URL: "http://navidrome:4533"
+      NAVIDROME_DB_PATH: "/data/navidrome.db"
+      POISQ_DB_PATH: "/data/poisq.db"
+      MUSIC_PATH: "/music"
+      SYNC_INTERVAL: "2m"
+      LOG_LEVEL: "info"
+      # Studio открывается по IP, localhost, имени без точки или *.local/*.lan; другое имя (например, за обратным прокси) — сюда через запятую
+      # ADMIN_HOSTS: "studio.example.com"
+      # Обратные прокси, чьим заголовкам о клиенте (X-Forwarded-*, CF-*, Remote-User) верим. По умолчанию — локальные и частные сети
+      # TRUSTED_PROXIES: "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+      # Studio и домашний порт отвечают только частным и VPN-адресам. Другие свои сети (например, домашний IPv6) — сюда
+      # LOCAL_NETWORKS: "2001:db8:1::/48"
+      # Заголовок с адресом клиента, который ваш обратный прокси ПЕРЕЗАПИСЫВАЕТ (остальным poisq не верит)
+      # CLIENT_IP_HEADER: "X-Real-IP"
+      # Точный тайминг караоке через сервис выравнивания (профиль "aligner" ниже).
+      # Включите, когда запустите сервис: docker compose --profile aligner up -d
+      # ALIGNER_URL: "http://aligner:4540"
+      # ALIGNER_TOKEN: "change-me"        # если задан и у сервиса
+      # ALIGNER_MUSIC_PATH: "/music"      # только если путь к медиатеке в сервисе другой
+    volumes:
+      # Общий том данных с Navidrome для доступа к navidrome.db (WAL) и хранения poisq.db
+      - navidrome_data:/data
+      # Доступ к папке с музыкой для атомарной записи .lrc, cover.jpg и тегов по стандарту Picard (Staging)
+      - /path/to/your/music:/music:rw
+
+  # Сервис акустического выравнивания: точное время строк .lrc и уверенность по строкам (см. aligner/README.md).
+  # Запускается по профилю: docker compose --profile aligner up -d. Нужны ключ Groq в Studio и ~4 ГБ на модели.
+  aligner:
+    image: ghcr.io/f5go/poisq-aligner:latest
+    container_name: poisq-aligner
+    profiles: ["aligner"]
+    init: true
+    restart: unless-stopped
+    environment:
+      MUSIC_ROOT: "/music"
+      ALIGNER_THREADS: "6"        # на общем NAS оставьте несколько ядер Navidrome и poisq
+      # ALIGNER_TOKEN: "change-me"
+    volumes:
+      - /path/to/your/music:/music:ro   # тот же путь, что у poisq, только чтение
+      - aligner_cache:/cache            # модели, вокальные стемы, результаты
+
+volumes:
+  navidrome_data:
+  aligner_cache:

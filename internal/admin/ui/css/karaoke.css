@@ -1,0 +1,689 @@
+/*
+ * poisq Studio — Караоке, Синхронизированные LRC и Аудиоплеер (Karaoke & Player)
+ * 
+ * Что делает этот код и для чего он нужен:
+ * Реализует студийный телесуфлер синхронного текста и современный плеер:
+ * - Сплит-интерфейс: сайдбар быстрого выбора треков + основная область плеера;
+ * - Телесуфлер караоке: максимальная читабельность текста песен по брендбуку poisq,
+ *   выделение активной строки фирменным акцентным маркером без визуальной ряби;
+ * - Нижняя панель воспроизведения со скраббером, управлением шагом, звуком и бейджем провайдера;
+ * - Режим ручного редактора .lrc.
+ */
+
+.karaoke-layout {
+  display: flex;
+  gap: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  height: calc(100vh - 130px);
+  max-height: calc(100vh - 130px);
+  min-height: 520px;
+}
+
+/* Сайдбар треков */
+.karaoke-sidebar {
+  width: 320px;
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+  height: 100%;
+  min-height: 0;
+}
+
+.sidebar-header {
+  padding: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.sidebar-tracks {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sidebar-track-item {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: color 0.14s var(--ease-out), background-color 0.14s var(--ease-out), border-color 0.14s var(--ease-out), opacity 0.14s var(--ease-out), transform 0.14s var(--ease-out);
+  border: 1px solid transparent;
+  user-select: none;
+}
+
+.sidebar-track-item:hover {
+  background: var(--bg-hover);
+}
+
+.sidebar-track-item.active {
+  background: var(--bg-surface);
+  border-color: color-mix(in srgb, var(--signal) 25%, transparent);
+  box-shadow: var(--shadow-sm);
+  position: relative;
+}
+
+.sidebar-track-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-gradient);
+}
+
+.sidebar-track-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-track-artist {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Главная область караоке */
+.karaoke-main {
+  container-type: inline-size;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Шапка трека: название слева, кнопки справа, состояние задачи — отдельным
+   рядом под ними. Кнопки при нехватке места переносятся внутри своей колонки,
+   поэтому не прыгают под название, а статус ничего не сдвигает. */
+.karaoke-main .panel-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(60%);
+  align-items: start;
+  column-gap: 20px;
+  row-gap: 12px;
+  padding: 20px 24px 16px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.karaoke-main .header-actions {
+  justify-content: flex-end;
+}
+
+.karaoke-main .karaoke-job-banner {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 0;
+}
+
+@container (max-width: 760px) {
+  .karaoke-main .panel-header { grid-template-columns: minmax(0, 1fr); }
+  .karaoke-main .header-actions { justify-content: flex-start; }
+}
+
+.track-header-meta {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* Текстовый столбец шапки сжимается вместо того, чтобы растягивать её. */
+.track-header-meta > div:last-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.track-cover-placeholder {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-md);
+  background: var(--brand-gradient-soft);
+  color: var(--poisq-blue);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.player-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Баннер задачи */
+.karaoke-job-banner {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-bg);
+  color: var(--poisq-blue);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+/* Длинный статус ограничен тремя строками; полный текст — в подсказке. */
+#karaoke-job-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.karaoke-job-banner .spinner-small {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.karaoke-job-banner.is-final .spinner-small { display: none; }
+
+.karaoke-job-banner.is-error {
+  background: var(--color-red-bg);
+  color: var(--color-red);
+}
+
+.spinner-small {
+  width: 12px;
+  height: 12px;
+  border: 2px solid color-mix(in srgb, var(--signal) 20%, transparent);
+  border-top-color: var(--poisq-blue);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Телесуфлер караоке (Lyrics Viewport) */
+.karaoke-viewport {
+  flex: 1;
+  overflow-y: auto;
+  padding: 32px 24px;
+  display: flex;
+  justify-content: center;
+  background-color: var(--bg-canvas);
+  min-height: 0;
+}
+
+.lyrics-stream {
+  max-width: 680px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  text-align: center;
+}
+
+.lyric-line {
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  transition: color 0.14s var(--ease-out), background-color 0.14s var(--ease-out), border-color 0.14s var(--ease-out), opacity 0.14s var(--ease-out), transform 0.14s var(--ease-out);
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  user-select: none;
+}
+
+.lyric-line:hover {
+  color: var(--text-primary);
+  background-color: rgba(0, 0, 0, 0.02);
+}
+
+.lyric-line.active {
+  font-size: 21px;
+  font-weight: 500;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--border-subtle);
+    position: relative;
+}
+
+.lyric-line.inactive {
+  opacity: 0.5;
+  filter: blur(0.3px);
+}
+
+/* Режим сырого редактора LRC */
+.raw-editor-viewport {
+  flex: 1;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--bg-surface);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.raw-textarea {
+  flex: 1;
+  min-height: 280px;
+  width: 100%;
+  padding: 14px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.raw-textarea:focus {
+  outline: none;
+  border-color: var(--poisq-blue);
+  box-shadow: 0 0 0 3px var(--border-focus);
+}
+
+.raw-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Панель плеера */
+.player-bar {
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-shrink: 0;
+  margin-top: auto;
+}
+
+.player-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-step {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.14s var(--ease-out), background-color 0.14s var(--ease-out), border-color 0.14s var(--ease-out), opacity 0.14s var(--ease-out), transform 0.14s var(--ease-out);
+}
+
+.btn-step:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.btn-step .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.btn-play {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-gradient);
+  border: none;
+  color: var(--text-inverse);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--signal) 35%, transparent);
+  transition: color 0.14s var(--ease-out), background-color 0.14s var(--ease-out), border-color 0.14s var(--ease-out), opacity 0.14s var(--ease-out), transform 0.14s var(--ease-out);
+}
+
+.btn-play:hover {
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--signal) 45%, transparent);
+}
+
+.btn-play:active {
+  transform: scale(0.97);
+}
+
+.btn-play .icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Полоса скраббинга */
+.scrub-section {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.time-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-width: 38px;
+}
+
+/* Громкость */
+.volume-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.volume-slider {
+  width: 80px;
+  height: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-pill);
+  outline: none;
+}
+
+.volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--poisq-blue);
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+/* Лейбл источника текста */
+.provider-label {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+/* ============================================================
+   Редактор таймингов: список строк + крупная волна с метками
+   ============================================================ */
+.tl-viewport {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-surface);
+}
+
+.tl-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.tl-toolbar .btn { padding: 6px 12px; font-size: 13px; }
+.tl-spacer { flex: 1; }
+
+.tl-dirty {
+  font-size: 12px;
+  color: var(--color-amber);
+  font-weight: 500;
+}
+
+.tl-rows {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  padding: 8px 24px;
+}
+
+.tl-note {
+  font-size: 12px;
+  color: var(--color-amber);
+  background: var(--color-amber-bg);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.tl-row {
+  display: grid;
+  grid-template-columns: 44px 96px 1fr 28px;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+}
+
+.tl-row:hover { background: var(--bg-hover); }
+
+.tl-row.selected {
+  background: var(--brand-gradient-soft);
+  border-color: var(--poisq-blue);
+}
+
+.tl-num {
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+.tl-time, .tl-text {
+  width: 100%;
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.tl-time { text-align: center; }
+
+.tl-time:focus, .tl-text:focus {
+  outline: none;
+  border-color: var(--poisq-blue);
+  box-shadow: 0 0 0 3px var(--border-focus);
+}
+
+.tl-del {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  height: 28px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.tl-row:hover .tl-del, .tl-row.selected .tl-del { opacity: 1; }
+.tl-del:hover { color: var(--color-red); background: var(--color-red-bg); }
+
+.tl-wave-panel {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface-secondary);
+}
+
+.tl-wave-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 24px;
+}
+
+.tl-time-label { font-size: 13px; color: var(--text-primary); min-width: 148px; }
+.tl-small { padding: 4px 10px; font-size: 12px; }
+.tl-hint { font-size: 12px; color: var(--text-secondary); }
+.tl-zoom { width: 140px; }
+
+.tl-wave-wrap {
+  position: relative;
+  height: clamp(220px, 32vh, 340px);
+  margin: 0 24px 12px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+}
+
+.tl-wave-wrap canvas {
+  display: block;
+  touch-action: none;
+}
+
+@media (max-width: 900px) {
+  .tl-hint { display: none; }
+}
+
+/* Уверенность выравнивания: подсветка сомнительных строк */
+.tl-flag-chip {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-red);
+  background: var(--color-red-bg);
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+}
+
+.tl-row.conf-low {
+  background: var(--color-red-bg);
+  border-left: 3px solid var(--color-red);
+}
+
+.tl-row.conf-medium {
+  background: var(--color-amber-bg);
+  border-left: 3px solid var(--color-amber);
+}
+
+.tl-flag { color: var(--color-red); font-size: 12px; margin-right: 3px; cursor: help; }
+.tl-row.conf-medium .tl-flag { color: var(--color-amber); }
+.tl-num { white-space: nowrap; }
+
+/* Ссылка на очередь задач внизу списка треков */
+.back-link {
+  display: inline-block;
+  margin-bottom: 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+.back-link:hover { color: var(--text-primary); }
+
+/* Разделы списка, главное действие и меню «Ещё» */
+.lyrics-filters { margin-top: 10px; }
+
+.lyrics-filters .filter-pill,
+.jobs-views .seg-btn { text-decoration: none; }
+
+.sidebar-track-item { color: inherit; text-decoration: none; }
+
+/* Кнопки действия и «Ещё» — один ряд, который переносится целиком */
+.lyrics-actions { display: contents; }
+
+/* От него отсчитывается место строки при прокрутке */
+.karaoke-viewport { position: relative; }
+
+.karaoke-main .header-actions { flex-wrap: wrap; }
+
+.karaoke-back { display: none; }
+
+#player-artist a { color: inherit; }
+
+.menu { position: relative; }
+
+.menu.hidden { display: none; }
+
+.menu summary { list-style: none; }
+
+.menu summary::-webkit-details-marker { display: none; }
+
+.menu-items { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: flex; flex-direction: column; min-width: 220px; padding: 4px; background: var(--bg-surface-elevated); border: 1px solid var(--border-medium); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
+
+.menu-items > * { padding: 9px 12px; border: none; border-radius: var(--radius-sm); background: none; color: var(--text-primary); font: inherit; font-size: 13px; text-align: left; text-decoration: none; cursor: pointer; }
+
+.menu-items > :hover:not(:disabled) { background: var(--bg-hover); }
+
+.menu-items > :disabled { color: var(--text-muted); cursor: default; }
+
+button.lyric-line { width: 100%; border: 1px solid transparent; background: none; font-family: inherit; }
+
+.lyric-static { font-size: 16px; line-height: 1.5; color: var(--text-primary); text-align: center; }
+
+.lyric-note { color: var(--text-muted); font-size: 13px; text-align: center; }
+
+.variants-viewport { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-content: start; }
+
+.variants-viewport.hidden { display: none; }
+
+.variant-text { width: 100%; max-height: 220px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+
+.raw-actions { align-items: center; gap: 8px; }
+
+.raw-path { margin-right: auto; overflow-wrap: anywhere; min-width: 0; }
+
+.scrub-bar { flex: 1; min-width: 60px; height: 20px; accent-color: var(--signal-strong); cursor: pointer; }
+
+.scrub-bar:disabled { cursor: default; }
+
+@media (max-width: 720px) {
+  .karaoke-layout:not(.has-track) .karaoke-main,
+  .karaoke-layout.has-track .karaoke-sidebar { display: none; }
+  .karaoke-layout .karaoke-sidebar { max-height: none; border-bottom: none; }
+  .karaoke-layout.has-track { height: calc(100dvh - 130px); max-height: none; min-height: 420px; }
+  .karaoke-back { display: block; flex-basis: 100%; margin: 0; }
+  .track-header-meta { flex-wrap: wrap; gap: 10px 12px; }
+  .karaoke-main .panel-header { padding: 12px 16px; }
+  .karaoke-viewport { padding: 20px 12px; }
+  .player-bar { flex-wrap: wrap; gap: 10px 14px; padding: 10px 16px; }
+  .player-bar .volume-section,
+  .player-bar .provider-label { display: none; }
+  .scrub-section { order: -1; flex-basis: 100%; }
+  .player-controls { margin: 0 auto; }
+  .menu { position: static; }
+  .menu-items { top: auto; left: 12px; right: 12px; bottom: 12px; }
+  .karaoke-main { position: relative; }
+  .tl-toolbar,
+  .tl-wave-toolbar { padding-left: 12px; padding-right: 12px; }
+  .tl-rows { padding: 8px 12px; }
+}

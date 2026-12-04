@@ -1,0 +1,38 @@
+/* Metadata workspace: dense enough for library work, readable on a phone. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+.metadata-empty { color: var(--text-muted); font-size: 13px; padding: 18px; }
+.metadata-checkbox { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 13px; }
+
+.metadata-history { display: flex; flex-direction: column; gap: 6px; }
+.metadata-history-row { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); cursor: pointer; }
+.metadata-history-row > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.metadata-history-row strong { font-size: 12px; font-weight: 500; }
+.metadata-history-row small { color: var(--text-muted); font-size: 10.5px; }
+.metadata-history-diff { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.metadata-history-row.is-reverted { opacity: .58; cursor: default; }
+
+.metadata-artwork-list,
+.metadata-similar-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.metadata-list-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; background: var(--bg-subtle); border-radius: var(--radius-sm); font-size: 12px; }
+
+.metadata-policy { margin-top: 24px; border-top: 1px solid var(--border-subtle); padding-top: 18px; }
+.metadata-policy summary { cursor: pointer; font-size: 14px; font-weight: 500; }
+.metadata-policy-rules { margin-top: 14px; display: flex; flex-direction: column; gap: 7px; }
+.metadata-policy-row { display: grid; grid-template-columns: minmax(120px, 1.2fr) 90px minmax(130px, 1fr) 100px 72px; gap: 8px; align-items: center; }
+.metadata-policy,
+.metadata-policy-rules,
+.metadata-policy-row,
+.metadata-policy-row > * { min-width: 0; max-width: 100%; }
+.metadata-policy-row .form-input,
+.metadata-policy-row .form-select { height: 36px; font-size: 12px; }
+.metadata-policy-actions { margin-top: 12px; display: flex; justify-content: flex-end; }
+
+@media (max-width: 980px) {
+  .metadata-policy-row { grid-template-columns: 1fr 72px 1fr; }
+  .metadata-policy-row > :nth-child(4), .metadata-policy-row > :nth-child(5) { grid-column: auto; }
+}
+
+@media (max-width: 700px) {
+  .metadata-policy-row { grid-template-columns: 1fr; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
+}
