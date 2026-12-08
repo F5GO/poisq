@@ -43,6 +43,10 @@ type Engine struct {
 }
 
 // NewEngine создает новый экземпляр движка поиска.
+
+// maxFuzzyWords — сколько слов многословного запроса сверяется нечётко со словарём.
+const maxFuzzyWords = 8
+
 func NewEngine(dict *Dictionary) *Engine {
 	var ver uint64
 	if dict != nil {
@@ -358,7 +362,13 @@ func (e *Engine) processLongQuery(res *SearchResult, clean string, runeLen int) 
 		var rewrittenWords []string
 		anyRewritten := false
 
-		for _, w := range words {
+		for i, w := range words {
+			// Нечёткий поиск дорог (перебор словаря на каждое слово и вариант), поэтому сверяем только первые
+			// maxFuzzyWords слов: длинный запрос не должен стоить секунды процессора, остальные слова идут как есть.
+			if i >= maxFuzzyWords {
+				rewrittenWords = append(rewrittenWords, w)
+				continue
+			}
 			wVariants := GenerateVariants(w)
 			wRuneLen := utf8.RuneCountInString(w)
 			wMaxDist := AllowedMaxDistance(wRuneLen)

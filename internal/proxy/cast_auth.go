@@ -5,6 +5,7 @@ package proxy
 // Успешные проверки кешируются на 5 минут, чтобы опрос состояния не дёргал Navidrome каждый раз.
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -27,24 +28,36 @@ func newNavidromeAuth(target *url.URL, transport http.RoundTripper) *navidromeAu
 	return &navidromeAuth{target: target, client: &http.Client{Transport: transport, Timeout: 5 * time.Second}, valid: map[string]time.Time{}}
 }
 
-var authParams = []string{"u", "t", "s", "p", "apiKey"}
+var authParams = []string{"u", "t", "s", "p", "apiKey", "jwt"}
 
 // check возвращает имя, которое проверил Navidrome: права на песни определяются только по нему.
 func (a *navidromeAuth) check(r *http.Request) (string, bool) {
-	if r.Method == http.MethodPost && r.Form == nil && r.Body != nil {
+	// До проверки входа тело ограничено для любого метода, а multipart не разбирается никогда:
+	// ParseForm читает только urlencoded, FormValue запустил бы ParseMultipartForm на 32 МиБ.
+	if r.Body != nil && r.Body != http.NoBody {
 		r.Body = http.MaxBytesReader(nil, r.Body, 1<<20)
+	}
+	if r.Form == nil {
 		_ = r.ParseForm()
 	}
+	params := url.Values{}
 	q := r.URL.Query()
-	getParam := func(k string) string {
+	for _, k := range append(append([]string(nil), authParams...), "v", "c") {
 		if v := q.Get(k); v != "" {
-			return v
+			params.Set(k, v)
+		} else if v := r.Form.Get(k); v != "" {
+			params.Set(k, v)
 		}
-		return r.FormValue(k)
 	}
+	return a.verify(r.Context(), params)
+}
+
+// verify спрашивает Navidrome (/rest/ping), действительны ли данные входа из params, и возвращает проверенное имя.
+// Успех кешируется на navAuthTTL по полному набору параметров входа.
+func (a *navidromeAuth) verify(ctx context.Context, params url.Values) (string, bool) {
 	parts := make([]string, len(authParams))
 	for i, k := range authParams {
-		parts[i] = getParam(k)
+		parts[i] = params.Get(k)
 	}
 	key := strings.Join(parts, "\x00")
 	if strings.Trim(key, "\x00") == "" {
@@ -61,7 +74,7 @@ func (a *navidromeAuth) check(r *http.Request) (string, bool) {
 
 	ping := url.Values{}
 	for _, k := range append(append([]string(nil), authParams...), "v", "c") {
-		if v := getParam(k); v != "" {
+		if v := params.Get(k); v != "" {
 			ping.Set(k, v)
 		}
 	}
@@ -75,7 +88,7 @@ func (a *navidromeAuth) check(r *http.Request) (string, bool) {
 	u := a.target.JoinPath("rest", "ping")
 	u.RawQuery = ping.Encode()
 
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, u.String(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return "", false
 	}

@@ -131,8 +131,10 @@ services:
     ports:
       # Public port — Subsonic and Secure Transport; the only one exposed to the internet
       - "4534:4534"
-      # Home port — transparent proxy for the home network; NOT exposed to the internet
-      - "4536:4536"
+      # Home port — transparent proxy for the home network; NOT exposed to the internet.
+      # Published only on the server's home-network address (LAN_BIND_IP in .env, for example 192.168.1.10):
+      # a port published on all interfaces can accept internet clients as local under IPv6, rootless Docker or Docker Desktop
+      - "${LAN_BIND_IP:-127.0.0.1}:4536:4536"
       # Internal admin port — reachable only from the host / SSH tunnel / VPN
       - "127.0.0.1:4535:4535"
     environment:

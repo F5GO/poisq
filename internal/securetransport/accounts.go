@@ -32,7 +32,8 @@ type Accounts struct {
 	verifier Verifier
 	now      func() time.Time
 	users    *rateLimiter // пара «адрес + аккаунт»
-	names    *rateLimiter // аккаунт со всех адресов
+	names    *rateLimiter // неудачи аккаунта со всех адресов
+	failed   *failedPairs // пары с недавней неудачей: после исчерпания names входят только остальные
 	ips      *rateLimiter
 	onRevoke func(ids ...string)
 }
@@ -41,9 +42,10 @@ type Accounts struct {
 func NewAccounts(devices *DeviceStore, verifier Verifier) *Accounts {
 	return &Accounts{
 		devices: devices, verifier: verifier, now: time.Now,
-		users: newRateLimiter(loginPerMinuteUser, loginBurstUser, maxRateEntries),
-		names: newRateLimiter(loginPerMinuteAccount, loginBurstAccount, maxRateEntries),
-		ips:   newRateLimiter(loginPerMinuteIP, loginBurstIP, maxRateEntries),
+		users:  newRateLimiter(loginPerMinuteUser, loginBurstUser, maxRateEntries),
+		names:  newRateLimiter(loginPerMinuteAccount, loginBurstAccount, maxRateEntries),
+		ips:    newRateLimiter(loginPerMinuteIP, loginBurstIP, maxRateEntries),
+		failed: newFailedPairs(time.Duration(loginBurstAccount/loginPerMinuteAccount*float64(time.Minute)), maxRateEntries),
 	}
 }
 
@@ -163,15 +165,26 @@ func (a *Accounts) login(ctx context.Context, srv *Server, sess *Session, body [
 	}
 	now := a.now()
 	name := strings.ToLower(user)
-	if !a.ips.allow(sess.ip, now) || !a.users.allow(sess.ip+"\x00"+name, now) || !a.names.allow(name, now) {
+	pair := sess.ip + "\x00" + name
+	if !a.ips.allow(sess.ip, now) || !a.users.allow(pair, now) {
+		return writeStatus(w, StatusRateLimited)
+	}
+	// Общий предел аккаунта считает только неудачи. Когда он исчерпан, отказ получают лишь пары, которые уже
+	// ошибались (или пробуют прямо сейчас): чужие ошибки не закрывают владельцу вход с нового адреса,
+	// а перебор с многих адресов получает не больше одной попытки на адрес за окно.
+	if a.names.exhausted(name, now) && !a.failed.claim(pair, now) {
 		return writeStatus(w, StatusRateLimited)
 	}
 	switch a.verifier.Verify(ctx, user, password) {
 	case VerifyRejected:
+		a.names.allow(name, now)
+		a.failed.mark(pair, now)
 		return writeStatus(w, StatusUnauthorized)
 	case VerifyUnavailable:
+		a.failed.forget(pair)
 		return writeStatus(w, StatusUnavailable)
 	}
+	a.failed.forget(pair)
 	d, token, err := a.devices.Create(ctx, user, deviceName, password)
 	if errors.Is(err, ErrTooManyDevices) {
 		return writeStatus(w, StatusTooManyDevices)

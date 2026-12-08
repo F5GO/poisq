@@ -8,6 +8,7 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log"
@@ -28,6 +29,8 @@ type Interceptor struct {
 	engine       *search.Engine
 	fanoutMgr    *FanoutManager
 	reverseProxy *httputil.ReverseProxy
+	// verify подтверждает данные входа у Navidrome до умного поиска. nil — только проверка наличия полей (тесты).
+	verify func(ctx context.Context, params url.Values) bool
 }
 
 // NewInterceptor создает новый перехватчик запросов.
@@ -161,6 +164,23 @@ func (it *Interceptor) handleSubsonicSearch(w http.ResponseWriter, req *http.Req
 		return
 	}
 
+	// Нечёткий поиск дорог, поэтому до него Navidrome подтверждает вход (результат кешируется). Запросы из защищённого
+	// канала уже прошли вход в канале, а домашний порт доступен только локальной сети.
+	if it.verify != nil && !securetransport.IsChannelRequest(req.Context()) && !isLANIngress(req) {
+		params := url.Values{}
+		for _, k := range append(append([]string(nil), authParams...), "v", "c") {
+			if v := q.Get(k); v != "" {
+				params.Set(k, v)
+			} else if v := parsedForm.Get(k); v != "" {
+				params.Set(k, v)
+			}
+		}
+		if !it.verify(req.Context(), params) {
+			it.reverseProxy.ServeHTTP(w, req)
+			return
+		}
+	}
+
 	clientIP := ExtractClientIP(req)
 
 	res := it.engine.ProcessQuery(rawQuery)
@@ -243,7 +263,9 @@ func (it *Interceptor) handleNativeSearch(w http.ResponseWriter, req *http.Reque
 		}
 	}
 
-	if targetParam == "" || !smartQuery(filterVal) || !smartQuery(q.Get(targetParam)) {
+	// Веб-интерфейс Navidrome всегда шлёт свой токен; без него умный поиск не запускаем.
+	authorized := req.Header.Get("X-ND-Authorization") != "" || isLANIngress(req)
+	if targetParam == "" || !authorized || !smartQuery(filterVal) || !smartQuery(q.Get(targetParam)) {
 		it.reverseProxy.ServeHTTP(w, req)
 		return
 	}

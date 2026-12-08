@@ -39,7 +39,8 @@ type Server struct {
 	access      *security.PublicAccess // nil — веб-интерфейс Navidrome закрыт
 	secure      http.Handler           // протокол Secure Transport; nil — не подключён
 	ipHeader    string                 // заголовок доверенного прокси с адресом клиента
-	failures    *authFailures
+	failures    *authFailures          // пара «адрес + имя»
+	clientFails *authFailures          // адрес по всем именам
 	bodyTimeout time.Duration
 }
 
@@ -143,7 +144,7 @@ func (s *Server) SetBiographyCoordinator(requester biographyRequester, wait time
 
 // NewServer создает новый экземпляр реверс-прокси сервера с оптимизированным пулом соединений и кэшем.
 func NewServer(targetURL *url.URL, engine *search.Engine, dict *search.Dictionary, aliasMgr *search.AliasManager, enableDebugAPI bool) *Server {
-	srv := &Server{ipHeader: "X-Real-IP", failures: newAuthFailures(), bodyTimeout: defaultBodyTimeout}
+	srv := &Server{ipHeader: "X-Real-IP", failures: newAuthFailures(maxAuthFailures), clientFails: newAuthFailures(maxClientFailures), bodyTimeout: defaultBodyTimeout}
 	// Высокопроизводительный пул Keep-Alive соединений с Navidrome для мгновенной отдачи ответов
 	transport := &http.Transport{
 		Proxy: nil,
@@ -189,10 +190,14 @@ func NewServer(targetURL *url.URL, engine *search.Engine, dict *search.Dictionar
 
 	memCache := cache.NewMemoryCache(2048, 45*time.Second)
 	fanoutMgr := NewFanoutManager(targetURL, transport, memCache)
+	castAuth := newNavidromeAuth(targetURL, transport)
 	interceptor := NewInterceptor(engine, fanoutMgr, reverseProxy)
+	interceptor.verify = func(ctx context.Context, params url.Values) bool {
+		_, ok := castAuth.verify(ctx, params)
+		return ok
+	}
 	debugHandler := HandleDebugTest(engine, dict)
 	aliasHandler := HandleAliasesAPI(aliasMgr)
-	castAuth := newNavidromeAuth(targetURL, transport)
 
 	// Все входящие запросы проходят централизованную маршрутизацию
 	// http.ServeMux здесь не нужен: он отвечает редиректом на неоднозначные пути (..,  //), а их надо отклонять.
@@ -254,8 +259,9 @@ func NewServer(targetURL *url.URL, engine *search.Engine, dict *search.Dictionar
 				}
 				name = n
 			}
-			key := LimitKey(r) + "\x00" + strings.ToLower(name)
-			if srv.failures.blocked(key, time.Now()) {
+			client := LimitKey(r)
+			key := client + "\x00" + strings.ToLower(name)
+			if now := time.Now(); srv.failures.blocked(key, now) || srv.clientFails.blocked(client, now) {
 				w.WriteHeader(http.StatusTooManyRequests)
 				return
 			}
@@ -267,7 +273,9 @@ func NewServer(targetURL *url.URL, engine *search.Engine, dict *search.Dictionar
 			sniffer := &authSniffer{ResponseWriter: w}
 			defer func() {
 				if sniffer.rejected() {
-					srv.failures.add(key, time.Now())
+					now := time.Now()
+					srv.failures.add(key, now)
+					srv.clientFails.add(client, now)
 				}
 			}()
 			w = sniffer

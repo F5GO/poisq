@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	maxAuthFailures  = 30
-	authFailureWidth = 15 * time.Minute
-	maxFailureKeys   = 8192
+	maxAuthFailures   = 30  // на пару «адрес + имя»
+	maxClientFailures = 100 // на адрес по всем именам: перебор имён не обходит предел
+	authFailureWidth  = 15 * time.Minute
+	maxFailureKeys    = 8192
 )
 
 type failureCount struct {
@@ -24,17 +25,20 @@ type failureCount struct {
 }
 
 type authFailures struct {
-	mu sync.Mutex
-	m  map[string]failureCount
+	limit int
+	mu    sync.Mutex
+	m     map[string]failureCount
 }
 
-func newAuthFailures() *authFailures { return &authFailures{m: make(map[string]failureCount)} }
+func newAuthFailures(limit int) *authFailures {
+	return &authFailures{limit: limit, m: make(map[string]failureCount)}
+}
 
 func (a *authFailures) blocked(key string, now time.Time) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	c := a.m[key]
-	return c.n >= maxAuthFailures && now.Before(c.until)
+	return c.n >= a.limit && now.Before(c.until)
 }
 
 func (a *authFailures) add(key string, now time.Time) {
@@ -45,16 +49,23 @@ func (a *authFailures) add(key string, now time.Time) {
 	defer a.mu.Unlock()
 	c, ok := a.m[key]
 	if !ok && len(a.m) >= maxFailureKeys {
+		// Место освобождают истёкшие записи, затем незаблокированные. Действующую блокировку не удаляем никогда:
+		// иначе заполнение таблицы выдуманными именами снимало бы блокировку с того, кто её заполняет.
 		for k, old := range a.m {
 			if !now.Before(old.until) {
 				delete(a.m, k)
 			}
 		}
-		for k := range a.m { // всё ещё полно: освобождаем место, а не закрываем вход остальным
+		for k, old := range a.m {
 			if len(a.m) < maxFailureKeys {
 				break
 			}
-			delete(a.m, k)
+			if old.n < a.limit {
+				delete(a.m, k)
+			}
+		}
+		if len(a.m) >= maxFailureKeys {
+			return // таблица целиком из блокировок: новый ключ остаётся под пределом на адрес
 		}
 	}
 	if !ok || !now.Before(c.until) {

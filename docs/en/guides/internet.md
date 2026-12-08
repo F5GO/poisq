@@ -17,6 +17,8 @@ The rest of this page is about a public address.
 
 **Only port 4534** is exposed to the internet. Ports 4535 (Studio) and 4536 (home) are not forwarded anywhere: not on the router, not through FRP, not through a reverse proxy.
 
+In `docker-compose.yml` the home port is published only on the address from `LAN_BIND_IP` (default `127.0.0.1`). Set the server's home-network or VPN address in `.env`, for example `LAN_BIND_IP=192.168.1.10`. Do not publish 4536 on all interfaces: under IPv6, rootless Docker or Docker Desktop, Docker replaces the client address with its gateway address, and poisq takes an internet client for a local one.
+
 Even if that happens by mistake, Studio and the home port reject requests from public addresses. But this protection only works as long as the reverse proxy tells poisq the real client address. Plain TCP forwarding (FRP in `tcp` mode, port forwarding on the router) hides the address, so these ports must never be forwarded at all.
 
 ## What's available on port 4534

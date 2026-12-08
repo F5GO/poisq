@@ -287,6 +287,9 @@ func (d *Dictionary) FindFuzzy(queryToken string, maxDistance int) (TokenEntry, 
 
 // FindFuzzyPrefix ищет префиксное совпадение токена с учетом опечаток.
 // Например, для запроса "короы" (5 рун) находит "король" (префикс "корол" отличается на 1 руну: 'ы' -> 'л').
+// minCrossRuneLen — минимальная длина слова для поиска опечатки в первой букве по всему словарю.
+const minCrossRuneLen = 5
+
 func (d *Dictionary) FindFuzzyPrefix(queryToken string, maxDistance int) (TokenEntry, int, bool) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
@@ -335,7 +338,9 @@ func (d *Dictionary) FindFuzzyPrefix(queryToken string, maxDistance int) (TokenE
 	}
 
 	// 2. Если не найдено совпадение с расстоянием <= 1, проверяем остальные буквы (на случай опечатки в 1-м символе)
-	if bestDist > 1 && maxDistance >= 1 {
+	// Полный обход словаря — только для слов от minCrossRuneLen рун: для коротких опечатка в первой букве почти
+	// не угадывается, а обход всех корзин делает каждое короткое слово запроса проходом по всему словарю.
+	if bestDist > 1 && maxDistance >= 1 && queryLen >= minCrossRuneLen {
 		for r, candidates := range d.tokensByRune {
 			if r == firstRune {
 				continue

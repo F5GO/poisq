@@ -223,7 +223,8 @@ func initPoisqSchema(sqliteDB *sql.DB) error {
 		requested_at INTEGER NOT NULL DEFAULT 0,
 		started_at INTEGER NOT NULL DEFAULT 0,
 		completed_at INTEGER NOT NULL DEFAULT 0,
-		updated_at INTEGER NOT NULL DEFAULT 0
+		updated_at INTEGER NOT NULL DEFAULT 0,
+		failures INTEGER NOT NULL DEFAULT 0
 	);
 	CREATE INDEX IF NOT EXISTS idx_artist_bio_jobs_queue
 		ON artist_bio_jobs(status, next_retry_at, requested_at);
@@ -261,7 +262,23 @@ func initPoisqSchema(sqliteDB *sql.DB) error {
 	if _, err := sqliteDB.Exec(schema); err != nil {
 		return err
 	}
-	return migrateSecureDevices(sqliteDB)
+	if err := migrateSecureDevices(sqliteDB); err != nil {
+		return err
+	}
+	return migrateBioJobFailures(sqliteDB)
+}
+
+// migrateBioJobFailures добавляет счётчик неудачных автоматических попыток синтеза биографии.
+func migrateBioJobFailures(sqliteDB *sql.DB) error {
+	var n int
+	if err := sqliteDB.QueryRow("SELECT COUNT(*) FROM pragma_table_info('artist_bio_jobs') WHERE name = 'failures'").Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err := sqliteDB.Exec("ALTER TABLE artist_bio_jobs ADD COLUMN failures INTEGER NOT NULL DEFAULT 0")
+	return err
 }
 
 // migrateSecureDevices добавляет столбцы подтверждения токена в таблицу прежней версии. Прежний предыдущий токен

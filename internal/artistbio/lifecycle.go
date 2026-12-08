@@ -171,7 +171,8 @@ func (s *Store) QueueJob(ctx context.Context, artistID, artistName string, force
 			VALUES (?, 'queued', '', '', 0, ?, 0, 0, ?)
 			ON CONFLICT(artist_id) DO UPDATE SET status = 'queued', input_version = '',
 				last_error_code = '', next_retry_at = 0, requested_at = excluded.requested_at,
-				started_at = 0, completed_at = 0, updated_at = excluded.updated_at`, artistID, now, now)
+				started_at = 0, completed_at = 0, updated_at = excluded.updated_at,
+				failures = CASE WHEN ? THEN 0 ELSE artist_bio_jobs.failures END`, artistID, now, now, force)
 		if err != nil {
 			return JobState{}, false, fmt.Errorf("queue biography job: %w", err)
 		}
@@ -202,6 +203,50 @@ func (s *Store) MarkJobRetryable(ctx context.Context, artistID, errorCode string
 	return s.transitionJob(ctx, artistID, JobRetryable, "", errorCode, nextRetryAt, time.Time{}, completedAt, []JobStatus{JobQueued, JobRunning})
 }
 
+// Автоматические повторы неудачного синтеза: задержка растёт вдвое с каждой неудачей до maxBioRetryDelay,
+// а после maxAutoBioFailures неудач задача переходит в no_data и запускается снова только принудительно из Studio.
+const (
+	firstBioRetryDelay = 2 * time.Minute
+	maxBioRetryDelay   = 24 * time.Hour
+	maxAutoBioFailures = 9
+)
+
+// MarkJobFailed записывает неудачу синтеза: увеличивает счётчик и выбирает задержку или конечное состояние.
+func (s *Store) MarkJobFailed(ctx context.Context, artistID, errorCode string, now time.Time) error {
+	if err := validateJobErrorCode(errorCode); err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin biography job failure: %w", err)
+	}
+	defer tx.Rollback()
+	var failures int
+	if err := tx.QueryRowContext(ctx, `SELECT failures FROM artist_bio_jobs WHERE artist_id = ? AND status IN ('queued', 'running')`,
+		artistID).Scan(&failures); err != nil {
+		return fmt.Errorf("biography job transition rejected: %w", err)
+	}
+	failures++
+	status, next := JobRetryable, now.Add(bioRetryDelay(failures))
+	if failures >= maxAutoBioFailures {
+		status, next = JobNoData, time.Time{}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE artist_bio_jobs SET status = ?, last_error_code = ?, next_retry_at = ?,
+		completed_at = ?, updated_at = ?, failures = ? WHERE artist_id = ?`,
+		status, errorCode, unixOrZero(next), now.Unix(), now.Unix(), failures, artistID); err != nil {
+		return fmt.Errorf("record biography job failure: %w", err)
+	}
+	return tx.Commit()
+}
+
+func bioRetryDelay(failures int) time.Duration {
+	d := firstBioRetryDelay
+	for i := 1; i < failures && d < maxBioRetryDelay; i++ {
+		d *= 2
+	}
+	return min(d, maxBioRetryDelay)
+}
+
 func (s *Store) transitionJob(ctx context.Context, artistID string, status JobStatus, version, errorCode string, nextRetryAt, startedAt, completedAt time.Time, from []JobStatus) error {
 	if err := validateRequired("artist id", artistID, MaxProviderIDBytes); err != nil {
 		return err
@@ -219,7 +264,7 @@ func (s *Store) transitionJob(ctx context.Context, artistID string, status JobSt
 	startedUnix := unixOrZero(startedAt)
 	args := []any{
 		status, version, errorCode, unixOrZero(nextRetryAt), startedUnix, startedUnix,
-		unixOrZero(completedAt), time.Now().Unix(), artistID,
+		unixOrZero(completedAt), time.Now().Unix(), status, artistID,
 	}
 	for i, value := range from {
 		if !value.valid() {
@@ -230,7 +275,8 @@ func (s *Store) transitionJob(ctx context.Context, artistID string, status JobSt
 	}
 	result, err := s.db.ExecContext(ctx, `UPDATE artist_bio_jobs SET status = ?, input_version = ?,
 		last_error_code = ?, next_retry_at = ?, started_at = CASE WHEN ? = 0 THEN started_at ELSE ? END,
-		completed_at = ?, updated_at = ? WHERE artist_id = ? AND status IN (`+strings.Join(placeholders, ",")+`)`,
+		completed_at = ?, updated_at = ?, failures = CASE WHEN status = 'running' AND ? = 'ready' THEN 0 ELSE failures END
+		WHERE artist_id = ? AND status IN (`+strings.Join(placeholders, ",")+`)`,
 		args...)
 	if err != nil {
 		return fmt.Errorf("transition biography job: %w", err)
@@ -291,7 +337,7 @@ func (s *Store) CommitAISummary(ctx context.Context, artistID, inputVersion, tex
 		return 0, fmt.Errorf("select AI summary: %w", err)
 	}
 	result, err := tx.ExecContext(ctx, `UPDATE artist_bio_jobs SET status = 'ready', input_version = ?,
-		last_error_code = '', next_retry_at = 0, completed_at = ?, updated_at = ?
+		last_error_code = '', next_retry_at = 0, completed_at = ?, updated_at = ?, failures = 0
 		WHERE artist_id = ? AND status = 'running'`, inputVersion, now, now, artistID)
 	if err != nil {
 		return 0, fmt.Errorf("complete AI summary job: %w", err)

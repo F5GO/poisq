@@ -67,9 +67,16 @@ const maxSearchCount = 500
 
 // authKey — отпечаток всех данных входа: кэш и склейка параллельных запросов не должны отдавать ответ одного входа другому.
 func authKey(req *http.Request) string {
+	// Все параметры входа, которые принимает Navidrome (список общий с проверкой входа), и заголовки, по которым
+	// он может определить пользователя: Remote-User (ExtAuth за прокси на домашнем порту) и Cookie.
 	q := req.URL.Query()
-	h := sha256.Sum256([]byte(strings.Join([]string{q.Get("u"), q.Get("t"), q.Get("s"), q.Get("p"), q.Get("apiKey"),
-		req.Header.Get("X-ND-Authorization"), req.Header.Get("Authorization")}, "\x00")))
+	parts := make([]string, 0, len(authParams)+4)
+	for _, k := range authParams {
+		parts = append(parts, q.Get(k))
+	}
+	parts = append(parts, req.Header.Get("X-ND-Authorization"), req.Header.Get("Authorization"),
+		req.Header.Get("Remote-User"), req.Header.Get("Cookie"))
+	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return fmt.Sprintf("%x", h[:16])
 }
 
