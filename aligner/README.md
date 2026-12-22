@@ -62,7 +62,7 @@ ALIGNER_URL: "http://aligner:4540"
 
 | Метод | Путь | Описание |
 |---|---|---|
-| GET | `/healthz` | `{"ok": true, "queue": N, "running": id\|null}` (без токена) |
+| GET | `/healthz` | `{"ok": true, "queue": N, "running": true\|false}` (без токена) |
 | POST | `/v1/jobs` | `{"audio_path", "lines": [...], "lang", "track_id", "groq_key", "fresh"}` → `202 {"id"}` |
 | GET | `/v1/jobs/<id>` | `status`: queued / running / done / error / cancelled, `progress`, `result` |
 | DELETE | `/v1/jobs/<id>` | отмена |

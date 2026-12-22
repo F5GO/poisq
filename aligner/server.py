@@ -2,7 +2,7 @@
 """HTTP-сервис выравнивания текста по аудио (poisq-aligner).
 
 API (JSON):
-  GET    /healthz                 → {"ok": true, "queue": N, "running": id|null, "version": "..."}
+  GET    /healthz                 → {"ok": true, "queue": N, "running": true|false, "version": "..."}
   POST   /v1/jobs                 → 202 {"id": "...", "status": "queued"}
          тело: {"audio_path": "/music/.../01.flac", "lines": ["строка", ...], "lang": "ru", "track_id": "...",
                 "groq_key": "...", "fresh": false}
@@ -13,6 +13,7 @@ API (JSON):
 Задачи выполняются по одной (конвейер нагружает процессор). Путь к аудио должен лежать внутри MUSIC_ROOT.
 Если задан ALIGNER_TOKEN, нужен заголовок Authorization: Bearer <token>.
 """
+import hashlib
 import hmac
 import json
 import os
@@ -30,12 +31,17 @@ VERSION = "0.0.1"
 MAX_LINES = 2000
 MAX_LINE_LEN = 600
 RESULT_TTL = 24 * 3600
+MAX_QUEUED = 200      # задач в очереди
+MAX_FINISHED = 1000   # готовых результатов в памяти и на диске
+MAX_CONNECTIONS = 64
+SOCKET_TIMEOUT = 60   # секунд без данных от клиента
 
 
 class Job:
     def __init__(self, req):
         self.id = uuid.uuid4().hex[:16]
         self.req = req
+        self.key = b""
         self.status = "queued"
         self.progress = []
         self.error = ""
@@ -108,6 +114,9 @@ class Service:
         with self.lock:
             expired = [jid for jid, j in self.jobs.items()
                        if j.status not in ("queued", "running") and (j.finished or j.created) < cutoff]
+            left = sorted((j.finished or j.created, jid) for jid, j in self.jobs.items()
+                          if j.status not in ("queued", "running") and jid not in expired)
+            expired += [jid for _, jid in left[:max(0, len(left) - MAX_FINISHED)]]
             for jid in expired:
                 self.jobs.pop(jid, None)
         for jid in expired:
@@ -131,13 +140,18 @@ class Service:
         if len(lines) > MAX_LINES or any(len(x) > MAX_LINE_LEN for x in lines):
             raise runner_mod.AlignError("bad_request", "слишком много или слишком длинные строки текста")
         self.runner.validate_audio(req.get("audio_path"))
+        # Чужая задача с тем же track_id, но другим текстом не должна подменить результат.
+        key = hashlib.sha256(json.dumps([req.get("audio_path"), lines, req.get("lang")]).encode("utf-8")).digest()
         with self.lock:
             tid = req.get("track_id") or ""
             if tid:
                 for j in self.jobs.values():
-                    if j.req.get("track_id") == tid and j.status in ("queued", "running"):
+                    if j.req.get("track_id") == tid and j.key == key and j.status in ("queued", "running"):
                         return j  # идемпотентность: для трека уже есть активная задача
+            if sum(j.status == "queued" for j in self.jobs.values()) >= MAX_QUEUED:
+                raise runner_mod.AlignError("busy", "очередь сервиса заполнена")
             job = Job(req)
+            job.key = key
             self.jobs[job.id] = job
         self.q.put(job.id)
         return job
@@ -165,7 +179,7 @@ class Service:
 
     def stats(self):
         with self.lock:
-            running = self.running_id
+            running = self.running_id is not None  # /healthz без токена: ID задачи не раскрываем
         return {"ok": True, "version": VERSION, "queue": self.q.qsize(), "running": running}
 
     # --- рабочий цикл --------------------------------------------------------------------------------------------
@@ -208,6 +222,7 @@ class Service:
 def make_handler(service, token):
     class Handler(BaseHTTPRequestHandler):
         server_version = "poisq-aligner/" + VERSION
+        timeout = SOCKET_TIMEOUT
 
         def log_message(self, fmt, *args):  # тише: только ошибки и важные события
             pass
@@ -255,7 +270,7 @@ def make_handler(service, token):
                 req = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
                 job = service.submit(req)
             except runner_mod.AlignError as e:
-                return self._send(400, {"error": e.message, "error_code": e.code})
+                return self._send(503 if e.code == "busy" else 400, {"error": e.message, "error_code": e.code})
             except (ValueError, UnicodeDecodeError):
                 return self._send(400, {"error": "некорректный JSON", "error_code": "bad_request"})
             self._send(202, {"id": job.id, "status": job.status})
@@ -271,6 +286,29 @@ def make_handler(service, token):
             self._send(404, {"error": "not found"})
 
     return Handler
+
+
+class Server(ThreadingHTTPServer):
+    """HTTP-сервер с пределом одновременных соединений: каждое занимает поток."""
+
+    def __init__(self, *args):
+        self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        super().__init__(*args)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            return self.shutdown_request(request)
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 def main():
@@ -291,7 +329,7 @@ def main():
     svc = Service(rn, os.path.join(cache, "jobs"))
     addr = os.environ.get("ALIGNER_LISTEN", "0.0.0.0")
     port = int(os.environ.get("ALIGNER_PORT", "4540"))
-    httpd = ThreadingHTTPServer((addr, port), make_handler(svc, os.environ.get("ALIGNER_TOKEN", "")))
+    httpd = Server((addr, port), make_handler(svc, os.environ.get("ALIGNER_TOKEN", "")))
     print("poisq-aligner %s слушает %s:%d (музыка: %s, кэш: %s)" % (VERSION, addr, port, rn.music_root, cache), flush=True)
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=httpd.shutdown, daemon=True).start())
     try:
