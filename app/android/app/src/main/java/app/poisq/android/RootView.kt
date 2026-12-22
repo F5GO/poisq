@@ -9,9 +9,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -43,8 +41,6 @@ import app.poisq.core.PodcastChannel
 import app.poisq.playback.Player
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** Вкладки нижней панели в порядке iOS-приложения. */
 enum class AppTab(@StringRes val title: Int, @DrawableRes val icon: Int, @DrawableRes val selectedIcon: Int) {
@@ -312,31 +308,26 @@ private fun ShufflePlayButton(player: Player) {
 
 @Composable
 private fun MiniPlayer(player: Player, cover: Modifier, onOpen: () -> Unit) {
-    val song = player.current
     val haptic = rememberHaptic()
-    val scope = rememberCoroutineScope()
-    val offset = remember { Animatable(0f) }
-    val spec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
+    val track = rememberTrackPages(player) { haptic(Haptic.Selection) }
     val name = stringResource(R.string.now_playing)
     Surface(
-        onOpen,
-        // Свайп влево — следующий трек, вправо — предыдущий.
-        Modifier.fillMaxWidth().draggable(
-            rememberDraggableState { dx -> scope.launch { offset.snapTo(offset.value + dx * 0.5f) } }, Orientation.Horizontal,
-            onDragStopped = {
-                if (abs(offset.value) > threshold * 0.5f) { haptic(Haptic.Selection); if (offset.value < 0) player.next() else player.previous() }
-                offset.animateTo(0f, spec)
-            },
-        ),
+        onOpen, Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
         Column {
-            Row(Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(cover.size(44.dp)) { CoverArtView(song?.coverArt, 44.dp, radius = 10.dp) }
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp).offset { androidx.compose.ui.unit.IntOffset(offset.value.roundToInt(), 0) }) {
-                    Text(song?.title.orEmpty(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text((if (player.isRadio) player.streamTitle else null) ?: song?.displayArtist.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Свайп влево — следующий трек, вправо — предыдущий.
+                HorizontalPager(track.state, Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
+                    val song = track.pages.getOrNull(page) ?: return@HorizontalPager
+                    val isCurrent = page == track.current
+                    Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box((if (isCurrent) cover else Modifier).size(44.dp)) { CoverArtView(song.coverArt, 44.dp, radius = 10.dp) }
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(song.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text((if (isCurrent && player.isRadio) player.streamTitle else null) ?: song.displayArtist.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
                 IconButton({ player.togglePlayPause() }) {
                     AnimatedContent(player.isPlaying, transitionSpec = { (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut()) }, label = name) {

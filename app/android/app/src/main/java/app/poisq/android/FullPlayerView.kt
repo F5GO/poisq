@@ -16,7 +16,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.interaction.DragInteraction
+import app.poisq.core.Song
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -38,12 +42,10 @@ import androidx.compose.ui.unit.Velocity
 import app.poisq.android.podcasts.LiveIndicator
 import app.poisq.android.podcasts.RadioControls
 import app.poisq.android.podcasts.SpokenControls
-import app.poisq.core.Song
 import app.poisq.playback.Player
 import app.poisq.playback.RepeatMode
 import app.poisq.playback.TrackSource
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
 import kotlin.math.abs
@@ -249,30 +251,48 @@ private fun MoreMenu(player: Player, onEqualizer: () -> Unit) {
     }
 }
 
+/** Предыдущий, текущий и следующий трек для листания пальцем: [current] — место текущего в [pages]. */
+class TrackPages(val pages: List<Song>, val current: Int, val state: PagerState)
+
 /**
- * Обложки: предыдущая, текущая, следующая — системный HorizontalPager. Физика, инерция и отскок — штатные.
- * Трек меняем, когда прокрутка остановилась на соседней обложке; после смены лента без анимации встаёт на текущую.
+ * Листание треков системным HorizontalPager: физика, инерция и отскок — штатные. Общее для обложек большого плеера и мини-плеера.
+ * Трек меняем, когда прокрутка, начатая пальцем, остановилась на соседе; после смены лента без анимации встаёт на текущий —
+ * содержимое то же, шва не видно. Остановилась не на текущем сама (трек сменился кнопкой или доиграл) — тоже возвращаем.
  */
 @Composable
-private fun CoverPager(player: Player, side: Dp, shared: Modifier, lyricsOnCover: Boolean, lyrics: LyricsModel, onExpand: () -> Unit) {
-    val model = AppModel.shared
+fun rememberTrackPages(player: Player, onSwitch: () -> Unit = {}): TrackPages {
     val previous = player.previousSong
     val pages = listOfNotNull(previous, player.current, player.upcoming.firstOrNull())
     val current = if (previous != null) 1 else 0
-    val pager = rememberPagerState(current) { pages.size }
-    // Трек сменился (жестом, кнопкой или сам), набор обложек другой — встаём на текущую; картинка та же, шва не видно.
-    var shownId by remember { mutableStateOf(player.current?.id) }
-    LaunchedEffect(player.current?.id, previous?.id, pages.size) {
-        shownId = player.current?.id
-        if (pager.currentPage != current || pager.currentPageOffsetFraction != 0f) pager.scrollToPage(current)
-    }
-    LaunchedEffect(pager) {
-        snapshotFlow { pager.isScrollInProgress to pager.settledPage }.collect { (moving, page) ->
-            val index = if (player.previousSong != null) 1 else 0
-            if (moving || shownId != player.current?.id || page == index) return@collect
-            if (page > index) player.next() else player.playPrevious()
+    val count by rememberUpdatedState(pages.size)
+    val state = rememberPagerState(current) { count }
+    val switched by rememberUpdatedState(onSwitch)
+    LaunchedEffect(state, player) {
+        var dragged = false
+        launch { state.interactionSource.interactions.collect { if (it is DragInteraction.Start) dragged = true } }
+        fun index() = if (player.previousSong != null) 1 else 0
+        snapshotFlow { listOf(state.isScrollInProgress, state.settledPage, player.current?.id, player.previousSong?.id, count) }.collect {
+            // Состояние берём свежее: пока значение шло сюда, палец мог снова лечь на экран.
+            if (state.isScrollInProgress) return@collect
+            val page = state.settledPage
+            if (page != index()) {
+                if (dragged) { switched(); if (page > index()) player.next() else player.playPrevious() }
+                state.requestScrollToPage(index())
+            }
+            dragged = false
         }
     }
+    return TrackPages(pages, current, state)
+}
+
+/** Обложки: предыдущая, текущая, следующая. */
+@Composable
+private fun CoverPager(player: Player, side: Dp, shared: Modifier, lyricsOnCover: Boolean, lyrics: LyricsModel, onExpand: () -> Unit) {
+    val model = AppModel.shared
+    val track = rememberTrackPages(player)
+    val pages = track.pages
+    val current = track.current
+    val pager = track.state
     BoxWithConstraints(Modifier.fillMaxWidth().height(side)) {
         val margin = (maxWidth - side) / 2
         HorizontalPager(
@@ -428,11 +448,14 @@ private fun PlayerScrubber(player: Player) {
                     scope.launch { delay(600); dragged = null }
                 }
             },
+            // Как на iOS — без ручки: только полоса. Невидимая ручка оставляет высоту касания.
+            thumb = { Spacer(Modifier.size(0.dp, 44.dp)) },
             track = { state ->
                 Box {
-                    BufferedTrack(player.current?.let(model::bufferedFraction), 8.dp, Modifier.matchParentSize())
+                    BufferedTrack(player.current?.let(model::bufferedFraction), 7.dp, Modifier.matchParentSize())
                     SliderDefaults.Track(
-                        state, Modifier.height(8.dp), colors = SliderDefaults.colors(inactiveTrackColor = Color.Transparent), thumbTrackGapSize = 0.dp, drawStopIndicator = null,
+                        state, Modifier.height(7.dp), colors = SliderDefaults.colors(inactiveTrackColor = Color.Transparent),
+                        thumbTrackGapSize = 0.dp, trackInsideCornerSize = 3.5.dp, drawStopIndicator = null,
                     )
                 }
             },
