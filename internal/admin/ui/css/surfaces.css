@@ -273,6 +273,7 @@
 
 /* ---------- Медиатека: сводка, список, массовые действия ---------- */
 .library-issues {
+  container: issues / inline-size;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 12px;
@@ -316,6 +317,13 @@
 .issue-count { font-size: 22px; line-height: 1.2; }
 
 .issue-none { grid-column: 1 / -1; color: var(--text-secondary); font-size: 13px; }
+
+/* Четыре карточки в ряд уже, чем подпись с кнопкой: кнопка уходит под подпись у всех сразу. */
+@media (min-width: 721px) {
+  @container issues (max-width: 1060px) {
+    .issue-card { flex-direction: column; align-items: flex-start; }
+  }
+}
 
 .library-audit { margin-bottom: 16px; }
 

@@ -447,6 +447,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow-y: auto; /* в совсем низком окне редактор прокручивается, а не ложится на плеер */
   background: var(--bg-surface);
 }
 
@@ -470,8 +471,7 @@
 }
 
 .tl-rows {
-  flex: 1;
-  min-height: 120px;
+  flex: 1 0 76px; /* не меньше двух строк */
   overflow-y: auto;
   padding: 8px 24px;
 }
@@ -541,12 +541,15 @@
 .tl-del:hover { color: var(--color-red); background: var(--color-red-bg); }
 
 .tl-wave-panel {
-  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 220px; /* панель кнопок и волна в 140px: ниже метки уже не взять мышью */
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-surface-secondary);
 }
 
 .tl-wave-toolbar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -560,7 +563,8 @@
 
 .tl-wave-wrap {
   position: relative;
-  height: clamp(220px, 32vh, 340px);
+  flex: 0 1 clamp(220px, 32vh, 340px);
+  min-height: 140px;
   margin: 0 24px 12px;
   border-radius: var(--radius-md);
   overflow: hidden;
@@ -572,8 +576,10 @@
   touch-action: none;
 }
 
-@media (max-width: 900px) {
+/* Считается ширина редактора, а не окна: рядом с ним стоит список треков. */
+@container (max-width: 760px) {
   .tl-hint { display: none; }
+  .tl-wave-panel { min-height: 204px; }
 }
 
 /* Уверенность выравнивания: подсветка сомнительных строк */

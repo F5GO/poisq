@@ -91,6 +91,7 @@ testdata/
 /app/android/**/src/androidTest/
 /tools/aligneval/*
 !/tools/aligneval/aligneval.py
+/tools/mock-ui/
 
 # Служебная конфигурация GitHub-ботов
 /.github/dependabot.yml
