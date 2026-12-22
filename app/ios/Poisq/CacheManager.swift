@@ -16,7 +16,7 @@ final class CacheManager {
     @ObservationIgnored private var presence: [String: Bool] = [:]
     private let root: URL
     private let session: URLSession = {
-        let c = URLSessionConfiguration.default
+        let c = URLSessionConfiguration.ephemeral      // ссылки с токеном не оседают в кеше URL
         c.timeoutIntervalForRequest = 30
         return URLSession(configuration: c)
     }()
@@ -254,6 +254,6 @@ private final class DownloadWatcher: NSObject, URLSessionTaskDelegate, @unchecke
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest) async -> URLRequest? {
-        refuseRedirects ? nil : request
+        refuseRedirects ? nil : PoisqHTTP.redirect(from: task.originalRequest, to: request)
     }
 }

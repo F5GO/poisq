@@ -35,6 +35,17 @@ enum Keychain {
     }
 }
 
+/// Токен удаляемого профиля: из Keychain он уже стёрт, в памяти живёт только до отзыва устройства в Studio.
+final class SecureCredentialMemory: SecureCredentialStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var credential: SecureDeviceCredential?
+
+    init(_ credential: SecureDeviceCredential?) { self.credential = credential }
+    func loadCredential() -> SecureDeviceCredential? { lock.withLock { credential } }
+    func saveCredential(_ credential: SecureDeviceCredential) { lock.withLock { self.credential = credential } }
+    func deleteCredential() { lock.withLock { credential = nil } }
+}
+
 /// Токен устройства защищённого профиля. Доступен после первой разблокировки (фоновое воспроизведение)
 /// и только на этом устройстве: в резервные копии и на другие устройства не переносится.
 final class SecureCredentialKeychain: SecureCredentialStore, @unchecked Sendable {

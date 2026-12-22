@@ -424,12 +424,12 @@ final class AppModel {
         let title = name.trimmingCharacters(in: .whitespaces)
         if !title.isEmpty { p.name = title }
         guard let j = servers.firstIndex(where: { $0.id == id }) else { return }   // список мог измениться за время запроса
+        let userChanged = servers[j].username != p.username
         servers[j] = p
         saveServers()
-        if connectionChanged, id == activeID {
-            player?.stop()
-            connect(p)
-        }
+        if connectionChanged, id == activeID { player?.stop() }
+        if userChanged { deleteAccountData(id) }          // чужие очередь и прослушивания новому пользователю не нужны
+        if connectionChanged, id == activeID { connect(p) }
     }
 
     func switchServer(to id: UUID) {
@@ -444,8 +444,10 @@ final class AppModel {
 
     func removeServer(_ id: UUID) {
         if let pairing = servers.first(where: { $0.id == id })?.secure?.pairing {
-            // Отзываем устройство и в Studio; токен удаляется из Keychain в любом случае.
-            let channel = SecureChannel(pairing: pairing, credentials: SecureCredentialKeychain(profileID: id))
+            // Токен стираем сразу, даже без сети; отзыв в Studio идёт следом с копией в памяти.
+            let stored = SecureCredentialKeychain(profileID: id)
+            let channel = SecureChannel(pairing: pairing, credentials: SecureCredentialMemory(stored.loadCredential()))
+            stored.deleteCredential()
             Task { await channel.signOut() }
         }
         Keychain.delete(account: id.uuidString)
@@ -454,12 +456,13 @@ final class AppModel {
         covers.clear()                         // обложки удалённого сервера не нужны
         downloads.removeAll(serverID: id)
         cache.clear(serverID: id)
-        SessionStore.delete(serverID: id)
-        scrobbles.removeAll(serverID: id)
-        PlayHistoryStore.delete(serverID: id)
-        HomeSnapshot.delete(serverID: id)
+        deleteAccountData(id)
         let wasActive = id == activeID
         servers.removeAll { $0.id == id }
+        if servers.isEmpty {
+            PodcastStore.shared.clear()
+            RecentSearches().clear()
+        }
         saveServers()
         guard wasActive else { return }
         player?.stop()
@@ -467,6 +470,14 @@ final class AppModel {
         activeID = nil
         defaults.removeObject(forKey: Key.active)
         if let next = servers.first { switchServer(to: next.id) }
+    }
+
+    /// Данные аккаунта: очередь, неотправленные прослушивания, история, главный экран.
+    private func deleteAccountData(_ id: UUID) {
+        SessionStore.delete(serverID: id)
+        scrobbles.removeAll(serverID: id)
+        PlayHistoryStore.delete(serverID: id)
+        HomeSnapshot.delete(serverID: id)
     }
 
     func renameServer(_ id: UUID, to name: String) {
@@ -730,7 +741,7 @@ final class AppModel {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 6
         c.waitsForConnectivity = false
-        return URLSession(configuration: c)
+        return URLSession(configuration: c, delegate: PoisqHTTP.redirectGuard, delegateQueue: nil)
     }()
 
     /// Проверка, отвечает ли сервер. Ошибку сети считаем недоступностью; ответ сервера (даже «ошибка») — доступностью.
@@ -897,7 +908,7 @@ final class AppModel {
         guard toServer, syncQueueEnabled, !offline, let client, Date().timeIntervalSince(lastServerSave) > 20 else { return }
         lastServerSave = Date()
         let ids = snapshot.songs.map(\.id)
-        Task { try? await client.savePlayQueue(ids: ids, current: ids.first, positionMs: Int(snapshot.position * 1000)) }
+        Task { try? await client.savePlayQueue(ids: ids, current: ids.first, positionMs: (snapshot.position * 1000).clampedInt) }
     }
 
     /// При запуске поднимает последнюю сессию: из файла на устройстве или, если на сервере она новее (играли на другом устройстве), с сервера.
@@ -1046,6 +1057,7 @@ final class AppModel {
     // MARK: Хранение
 
     private func loadServers() {
+        URLCache.shared.removeAllCachedResponses()          // прежние версии оставляли там ссылки с токеном входа
         guard let data = defaults.data(forKey: Key.servers), let list = try? JSONDecoder().decode([ServerProfile].self, from: data) else { return }
         servers = list
     }

@@ -189,8 +189,17 @@ final class SystemIntegration {
                 let full = try? await model.client?.album(id: id).album
                 model.pendingAlbum = full ?? Album(id: id, name: name)
             }
-        case .artist(let id, let name): model.pendingArtist = Artist(id: id, name: name)
-        case .playlist(let id, let name): model.pendingPlaylist = Playlist.make(id: id, name: name)
+        // Ссылку может прислать кто угодно: имя показываем с сервера, а не из неё.
+        case .artist(let id, let name):
+            Task {
+                let full = try? await model.client?.artist(id: id).artist
+                model.pendingArtist = full ?? Artist(id: id, name: name)
+            }
+        case .playlist(let id, let name):
+            Task {
+                let full = try? await model.client?.playlist(id: id).playlist
+                model.pendingPlaylist = full ?? Playlist.make(id: id, name: name)
+            }
         case .player: model.openPlayerRequest += 1
         }
     }

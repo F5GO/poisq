@@ -121,7 +121,7 @@ struct EpisodeRow: View {
                     if episode.isDownloading { ProgressView().controlSize(.mini); Text("Downloading on server…") }
                     else if !episode.isDownloaded { Image(systemName: "icloud.and.arrow.down"); Text("Not downloaded") }
                     else if let d = episode.duration {
-                        if position > 5, !listened { Text("\(formatEpisodeDuration(max(d - Int(position), 0))) left") }
+                        if position > 5, !listened { Text("\(formatEpisodeDuration(max(d - position.clampedInt, 0))) left") }
                         else { Text(formatEpisodeDuration(d)) }
                     }
                 }

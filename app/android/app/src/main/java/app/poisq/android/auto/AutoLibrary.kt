@@ -1,6 +1,9 @@
 package app.poisq.android.auto
 
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Process
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
 import androidx.compose.runtime.snapshotFlow
@@ -49,7 +52,7 @@ import kotlinx.coroutines.sync.withPermit
  * нажатие запускает список целиком, начиная с нажатой.
  */
 @OptIn(UnstableApi::class)
-class AutoLibrary(private val model: AppModel) : MediaLibrarySession.Callback {
+class AutoLibrary(private val model: AppModel, private val packages: PackageManager) : MediaLibrarySession.Callback {
     private enum class Tab(val id: String, @StringRes val title: Int) {
         Recent("recent", R.string.recent), Playlists("playlists", R.string.tab_playlists), Artists("artists", R.string.artists),
         Albums("albums", R.string.albums), Favorites("favorites", R.string.favorites),
@@ -186,7 +189,21 @@ class AutoLibrary(private val model: AppModel) : MediaLibrarySession.Callback {
 
     // Кнопки «Сейчас играет»: перемешивание, повтор, избранное
 
+    /**
+     * Медиатека и управление — только самому приложению, системе и тем, кому человек дал доступ к уведомлениям:
+     * шторка, Android Auto, ассистент, часы. Остальным приложениям на телефоне отказываем.
+     */
+    private fun isAllowed(controller: MediaSession.ControllerInfo): Boolean {
+        if (controller.uid == Process.myUid() || controller.uid == Process.SYSTEM_UID) return true
+        // Media3-контроллер называет свой пакет сам; у остальных имя уже проверила система.
+        if (controller.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION &&
+            controller.packageName !in packages.getPackagesForUid(controller.uid).orEmpty()) return false
+        return controller.isTrusted ||
+            runCatching { packages.getApplicationInfo(controller.packageName, 0).flags and ApplicationInfo.FLAG_SYSTEM != 0 }.getOrDefault(false)
+    }
+
     override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+        if (!isAllowed(controller)) return MediaSession.ConnectionResult.reject()
         val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(FAVORITE).build()
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands).build()
     }

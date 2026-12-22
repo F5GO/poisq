@@ -43,7 +43,7 @@ class PlaybackService : MediaLibraryService() {
         val bridge = AppModel.shared.bridge ?: return
         if (session != null) return
         val open = Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_PLAYER)
-        val library = AutoLibrary(AppModel.shared).also { this.library = it }
+        val library = AutoLibrary(AppModel.shared, packageManager).also { this.library = it }
         bridge.onPlayRequest = library::play
         session = MediaLibrarySession.Builder(this, bridge, library)
             .setSessionActivity(PendingIntent.getActivity(this, 1, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

@@ -81,6 +81,13 @@ object Keystore {
     }
 }
 
+/** Токен удаляемого профиля: из Keystore он уже стёрт, в памяти живёт только до отзыва устройства в Studio. */
+class SecureCredentialMemory(@Volatile private var credential: SecureDeviceCredential?) : SecureCredentialStore {
+    override fun loadCredential() = credential
+    override fun saveCredential(credential: SecureDeviceCredential) { this.credential = credential }
+    override fun deleteCredential() { credential = null }
+}
+
 /** Токен устройства защищённого профиля. Только на этом устройстве: резервные копии у приложения выключены. */
 class SecureCredentialKeystore(profileId: UUID) : SecureCredentialStore {
     private val account = "secure-device.$profileId"

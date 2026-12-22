@@ -558,10 +558,9 @@ class AppModel private constructor(private val context: Application) {
             )
         }
         val profile = servers.firstOrNull { it.id == id } ?: return
-        if (connectionChanged && id == activeId) {
-            player?.stop()
-            connect(profile)
-        }
+        if (connectionChanged && id == activeId) player?.stop()
+        if (user != old.username) deleteAccountData(id)          // чужие очередь и прослушивания новому пользователю не нужны
+        if (connectionChanged && id == activeId) connect(profile)
     }
 
     fun switchServer(id: UUID) {
@@ -576,8 +575,10 @@ class AppModel private constructor(private val context: Application) {
 
     fun removeServer(id: UUID) {
         servers.firstOrNull { it.id == id }?.secure?.pairing?.let { pairing ->
-            // Отзываем устройство и в Studio; токен удаляется из Keystore в любом случае.
-            val channel = SecureChannel(pairing, SecureCredentialKeystore(id))
+            // Токен стираем сразу, даже без сети; отзыв в Studio идёт следом с копией в памяти.
+            val stored = SecureCredentialKeystore(id)
+            val channel = SecureChannel(pairing, SecureCredentialMemory(stored.loadCredential()))
+            stored.deleteCredential()
             scope.launch { runCatching { channel.signOut() } }
         }
         Keystore.delete(id.toString())
@@ -586,12 +587,13 @@ class AppModel private constructor(private val context: Application) {
         covers.clear()                         // обложки удалённого сервера не нужны
         downloads.removeAll(id)
         cache.clear(id)
-        SessionStore.delete(id)
-        scrobbles.removeAll(id)
-        PlayHistoryStore.delete(id)
-        HomeSnapshot.delete(id)
+        deleteAccountData(id)
         val wasActive = id == activeId
         servers = servers.filter { it.id != id }
+        if (servers.isEmpty()) {
+            podcasts.clear()
+            RecentSearches(defaults).clear()
+        }
         saveServers()
         if (!wasActive) return
         player?.stop()
@@ -599,6 +601,14 @@ class AppModel private constructor(private val context: Application) {
         activeId = null
         defaults.edit { remove(ACTIVE_KEY) }
         servers.firstOrNull()?.let { switchServer(it.id) }
+    }
+
+    /** Данные аккаунта: очередь, неотправленные прослушивания, история, главный экран. */
+    private fun deleteAccountData(id: UUID) {
+        SessionStore.delete(id)
+        scrobbles.removeAll(id)
+        PlayHistoryStore.delete(id)
+        HomeSnapshot.delete(id)
     }
 
     fun renameServer(id: UUID, name: String) {

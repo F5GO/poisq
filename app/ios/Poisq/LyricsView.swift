@@ -116,7 +116,7 @@ struct LyricsPane: View {
     }
 
     private func sync(_ lyrics: Lyrics) {
-        let (a, i) = position(lyrics, ms: Int(player.progress * 1000))
+        let (a, i) = position(lyrics, ms: (player.progress * 1000).clampedInt)
         if a != active { active = a }
         if i != intro { intro = i }
     }

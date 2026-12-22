@@ -3,6 +3,7 @@ import UIKit
 import CryptoKit
 import os
 import ImageIO
+import PoisqCore
 
 /// Кеш обложек: память + диск. Ключ не зависит от токена в URL, поэтому кеш переживает перезапуск.
 final class CoverCache: @unchecked Sendable {
@@ -58,7 +59,7 @@ final class CoverCache: @unchecked Sendable {
         return await imageResult(key: key, larger: larger, pixels: pixels) {
             var req = URLRequest(url: try url())
             headers.forEach { req.setValue($1, forHTTPHeaderField: $0) }
-            let (data, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await PoisqHTTP.session.data(for: req)
             guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
             return data
         }

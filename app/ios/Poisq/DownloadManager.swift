@@ -75,8 +75,8 @@ final class DownloadManager: NSObject {
 
     /// Размер будущего файла: для оригинала — из метаданных, для перекодированного — по битрейту и длительности.
     static func estimatedSize(of song: Song, quality: StreamQuality) -> Int64 {
-        guard let rate = quality.maxBitRate, let duration = song.duration else { return Int64(song.size ?? 0) }
-        return Int64(duration) * Int64(rate) * 125          // кбит/с → байт/с = ×125
+        guard let rate = quality.maxBitRate, let duration = song.duration else { return Int64(min(song.size ?? 0, 1 << 50)) }
+        return Int64((Double(duration) * Double(rate) * 125).clampedInt)          // кбит/с → байт/с = ×125
     }
 
     /// В каком качестве скачан трек.
@@ -307,7 +307,7 @@ final class PendingStore: @unchecked Sendable {
     }
     private let lock = NSLock()
     private var items: [String: Item] = [:]
-    private let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "downloads-pending.json")
+    private var url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "downloads-pending.json")
 
     init() {
         if let data = try? Data(contentsOf: url), let dict = try? JSONDecoder().decode([String: Item].self, from: data) { items = dict }
@@ -319,7 +319,12 @@ final class PendingStore: @unchecked Sendable {
     }
     func setTicket(_ key: String, _ ticket: SecureDownloadTicket) { lock.withLock { items[key]?.ticket = ticket; persist() } }
     func remove(_ key: String) { lock.withLock { items[key] = nil; persist() } }
-    private func persist() { try? JSONEncoder().encode(items).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+    private func persist() {
+        try? JSONEncoder().encode(items).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        // Ключам файлов в резервной копии не место; атомарная запись создаёт файл заново, поэтому отметка — каждый раз.
+        var values = URLResourceValues(); values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
+    }
 }
 
 /// Нужен, чтобы система могла разбудить приложение и дозавершить фоновые загрузки.

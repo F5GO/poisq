@@ -119,6 +119,11 @@ class NowPlayingBridge(private val player: Player, private val scope: CoroutineS
 
     override fun handleSetMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) =
         run { onPlayRequest?.invoke(mediaItems, startIndex.coerceAtLeast(0)) }
+    // Очередь правится только в приложении. Без этих ответов команда контроллера роняла бы процесс.
+    override fun handleAddMediaItems(index: Int, mediaItems: List<MediaItem>) = run {}
+    override fun handleRemoveMediaItems(fromIndex: Int, toIndex: Int) = run {}
+    override fun handleMoveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int) = run {}
+    override fun handleReplaceMediaItems(fromIndex: Int, toIndex: Int, mediaItems: List<MediaItem>) = run {}
     override fun handleSetPlayWhenReady(playWhenReady: Boolean) = run { if (playWhenReady) player.resume() else player.pause() }
     override fun handlePrepare() = run {}
     override fun handleStop() = run { player.pause() }

@@ -229,8 +229,15 @@ object SystemIntegration {
                 player() ?: return@launch
                 model.pendingAlbum = quietly { model.client?.album(target.id)?.first } ?: Album(id = target.id, name = target.name)
             }
-            is DeepLink.Target.Artist -> model.pendingArtist = Artist(id = target.id, name = target.name)
-            is DeepLink.Target.Playlist -> model.pendingPlaylist = Playlist(id = target.id, name = target.name)
+            // Ссылку может прислать кто угодно: имя показываем с сервера, а не из неё.
+            is DeepLink.Target.Artist -> model.scope.launch {
+                player() ?: return@launch
+                model.pendingArtist = quietly { model.client?.artist(target.id)?.first } ?: Artist(id = target.id, name = target.name)
+            }
+            is DeepLink.Target.Playlist -> model.scope.launch {
+                player() ?: return@launch
+                model.pendingPlaylist = quietly { model.client?.playlist(target.id)?.first } ?: Playlist(id = target.id, name = target.name)
+            }
             DeepLink.Target.Player -> model.openPlayerRequest += 1
         }
     }

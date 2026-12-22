@@ -58,7 +58,7 @@ public final class SubsonicClient: Sendable {
     private static let apiVersion = "1.16.1"
     private static let clientName = "poisq"
 
-    public init(baseURL: URL, username: String, password: String, headers: [String: String] = [:], session: URLSession = .shared,
+    public init(baseURL: URL, username: String, password: String, headers: [String: String] = [:], session: URLSession = PoisqHTTP.session,
                 gate: PlainAccessGate = .shared) {
         self.base = OSAllocatedUnfairLock(initialState: baseURL)
         self.headers = headers
@@ -598,9 +598,16 @@ public final class SubsonicClient: Sendable {
 
     private func decode<T: Decodable>(_ type: T.Type, from json: Any?) throws -> T where T: RangeReplaceableCollection {
         guard let json else { return T() }
+        // Строку или число JSONSerialization не примет и уронит приложение исключением Objective-C.
+        guard json is [Any] || json is [String: Any] else { throw SubsonicError.decoding }
         let data = try JSONSerialization.data(withJSONObject: json)
         do { return try JSONDecoder().decode(T.self, from: data) } catch { throw SubsonicError.decoding }
     }
+}
+
+extension Double {
+    /// `Int(_:)` роняет приложение на NaN и огромных числах, а позиции и длительности присылает сервер.
+    public var clampedInt: Int { isNaN ? 0 : Int(Swift.min(Swift.max(self, -9e15), 9e15)) }
 }
 
 extension URLComponents {

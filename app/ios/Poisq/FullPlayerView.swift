@@ -538,7 +538,7 @@ private struct PlayerScrubber: View {
     }
 
     private static func format(_ seconds: Double) -> String {
-        let s = max(Int(seconds.rounded()), 0)
+        let s = max(seconds.rounded().clampedInt, 0)
         return "\(s / 60):" + String(format: "%02d", s % 60)
     }
 }

@@ -89,7 +89,7 @@ public final class URLSessionRangeTransport: RangeTransport {
 
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest) async -> URLRequest? {
-            followRedirects ? request : nil
+            followRedirects ? PoisqHTTP.redirect(from: task.originalRequest, to: request) : nil
         }
     }
 }

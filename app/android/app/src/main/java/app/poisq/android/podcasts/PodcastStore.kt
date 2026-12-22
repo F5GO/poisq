@@ -42,6 +42,12 @@ class PodcastStore(private val defaults: SharedPreferences, private val scope: C
         putString("podcastListened", AppFiles.json.encodeToString(listened))
     }
 
+    fun clear() {
+        trackingTask?.cancel()
+        positions = emptyMap(); listened = emptySet()
+        save()
+    }
+
     fun position(e: PodcastEpisode): Double = e.streamId?.let { positions[it] } ?: 0.0
     fun isListened(e: PodcastEpisode): Boolean = e.streamId in listened
 

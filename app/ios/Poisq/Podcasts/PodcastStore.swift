@@ -30,6 +30,12 @@ final class PodcastStore {
         UserDefaults.standard.set(Array(listened), forKey: "podcastListened")
     }
 
+    func clear() {
+        trackingTask?.cancel()
+        positions = [:]; listened = []
+        save()
+    }
+
     func position(of e: PodcastEpisode) -> Double { e.streamId.flatMap { positions[$0] } ?? 0 }
     func isListened(_ e: PodcastEpisode) -> Bool { e.streamId.map(listened.contains) ?? false }
 

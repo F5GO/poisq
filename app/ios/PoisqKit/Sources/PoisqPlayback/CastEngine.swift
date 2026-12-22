@@ -146,9 +146,9 @@ public final class CastEngine: PlaybackEngine {
         basePosition = seconds; baseTime = Date()
         seekTarget = (seconds, Date().addingTimeInterval(10))
         quickChanges = 0
-        if start != nil { start?.seek = Int(seconds); return }
+        if start != nil { start?.seek = seconds.clampedInt; return }
         send(onFailure: { [weak self] _ in self?.seekTarget = nil }) { [weak self, client, zone] in
-            try await client.castControl(zone: zone, action: "seek", position: Int(seconds))
+            try await client.castControl(zone: zone, action: "seek", position: seconds.clampedInt)
             await self?.holdSeek()
         }
     }
