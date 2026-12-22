@@ -24,6 +24,7 @@ services:
   poisq:
     image: ghcr.io/f5go/poisq:latest
     container_name: poisq
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
     depends_on:
       - navidrome
@@ -70,6 +71,7 @@ services:
   aligner:
     image: ghcr.io/f5go/poisq-aligner:latest
     container_name: poisq-aligner
+    security_opt: ["no-new-privileges:true"]
     profiles: ["aligner"]
     init: true
     restart: unless-stopped

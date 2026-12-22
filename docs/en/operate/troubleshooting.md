@@ -22,7 +22,7 @@ For more detail, set `LOG_LEVEL: "debug"` for poisq and restart it. Remember to 
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| The page doesn't open | The port is published only on `127.0.0.1` | An SSH tunnel or `4535:4535`, see [First run](/en/start/first-run#open-studio) |
+| The page doesn't open | The port is published only on `127.0.0.1` | An SSH tunnel or publishing on the server's address, see [First run](/en/start/first-run#open-studio) |
 | `host not allowed: add it to ADMIN_HOSTS` | Studio is opened by a domain name | Add the name to `ADMIN_HOSTS` |
 | 403 when opening through a proxy or VPN | The client address isn't private | Add the network to `LOCAL_NETWORKS` or check that the proxy is in `TRUSTED_PROXIES` |
 | «Музыка пока не найдена» (*No music found yet*) | Navidrome is still scanning, or the `/music` paths differ | «Настройки → Медиатека → Обновить сейчас» (*Settings → Library → Refresh now*), check the mounts |

@@ -35,7 +35,7 @@ services:
       - navidrome
     ports:
       - "4534:4534"            # public port: Subsonic and secure sign-in
-      - "4536:4536"            # home port: any player on the home network
+      - "192.168.1.10:4536:4536"  # home port: replace with the server's home-network address
       - "127.0.0.1:4535:4535"  # Studio: from the server itself only
     environment:
       NAVIDROME_URL: "http://navidrome:4533"

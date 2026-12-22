@@ -1,6 +1,6 @@
 module github.com/F5GO/poisq
 
-go 1.26.11
+go 1.26.12
 
 require (
 	modernc.org/sqlite v1.61.1

@@ -1,0 +1,27 @@
+# В образ не должны попадать секреты, базы и посторонние каталоги.
+.git
+.github
+.agents
+.claude
+.env
+.env.*
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/.poisq_master_key
+**/secure-transport/keys*
+**/*.pem
+**/*.p12
+app
+docs
+references
+chrome-extension
+music
+dist
+tasks
+_lyrics_archive
+lyrics_archive
+**/node_modules
+/poisq
+/proxy
+*.png

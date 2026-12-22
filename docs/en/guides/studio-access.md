@@ -18,8 +18,11 @@ Over Tailscale or WireGuard, Studio opens at the server's VPN address: `http://1
 
 ```yaml
     ports:
-      - "4535:4535"
+      - "127.0.0.1:4535:4535"
+      - "100.x.y.z:4535:4535"   # the server's VPN address
 ```
+
+Specify the address explicitly. `"4535:4535"` opens the port on every interface, and under IPv6, rootless Docker or Docker Desktop, Docker replaces the client address with its own: Studio takes an internet visitor for a local one, and it has no password. The VPN address must exist before the container starts: if Docker starts before the VPN, restart the stack.
 
 If your VPN or home network uses addresses outside the private ranges and `100.64.0.0/10` (for example, your ISP's public IPv6 prefix), add them:
 

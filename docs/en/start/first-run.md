@@ -18,10 +18,10 @@ While the session is open, Studio is available in your browser at `http://localh
 
 ### Option B. Open Studio on the home network
 
-If the server is at home, you can publish the port on all interfaces. In `docker-compose.yml`, change the port line of the `poisq` service:
+If the server is at home, you can publish the port on its home-network address. In `docker-compose.yml`, change the port line of the `poisq` service (use your server's address instead of `192.168.1.10`):
 
 ```yaml
-      - "4535:4535"   # was "127.0.0.1:4535:4535"
+      - "192.168.1.10:4535:4535"   # was "127.0.0.1:4535:4535"
 ```
 
 and restart: `docker compose up -d`. Studio will open at `http://<server-IP>:4535` from any computer on the home network. Studio itself rejects requests from public addresses, but **don't forward this port on your router or through FRP**.

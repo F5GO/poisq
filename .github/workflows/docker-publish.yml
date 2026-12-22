@@ -13,6 +13,10 @@ on:
   schedule:
     - cron: "17 4 * * 1"
 
+# Права токена по умолчанию — только чтение; публикация запрашивает больше в своём задании.
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
@@ -28,7 +32,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
 
       - name: Run Tests
@@ -57,6 +61,7 @@ jobs:
           tags: poisq:smoke
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          no-cache: ${{ github.event_name == 'schedule' }} # иначе apk возьмёт прежние пакеты из кэша
 
       - name: Smoke test fpcalc
         run: |
@@ -113,6 +118,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          no-cache: ${{ github.event_name == 'schedule' }} # иначе apk возьмёт прежние пакеты из кэша
 
   github-release:
     name: Create GitHub Release & Binaries
@@ -129,7 +135,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
 
       - name: Build standalone binaries
@@ -143,9 +149,10 @@ jobs:
           GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/poisq-darwin-amd64 ./cmd/proxy
           # Windows
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/poisq-windows-amd64.exe ./cmd/proxy
+          (cd dist && sha256sum * > SHA256SUMS)
 
       - name: Create Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           name: Release ${{ github.ref_name }}
           files: dist/*

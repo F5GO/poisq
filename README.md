@@ -145,7 +145,7 @@ services:
       NAVIDROME_DB_PATH: "/data/navidrome.db"
       POISQ_DB_PATH: "/data/poisq.db"
       MUSIC_PATH: "/music"
-      POISQ_SECRET_KEY: "придумайте_секретный_ключ_для_шифрования_api_keys"
+      # Мастер-ключ создаётся сам в /data/.poisq_master_key. Если вы уже задавали POISQ_SECRET_KEY, оставьте прежнее значение
       SYNC_INTERVAL: "2m"
       LOG_LEVEL: "info"
     volumes:

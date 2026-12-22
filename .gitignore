@@ -12,6 +12,14 @@ test_data/
 *.db
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite3
+*.log
+
+# Резервные копии: внутри базы и ключи
+*.tar.gz
+*.tgz
+*.bak
 
 # Системные и IDE файлы
 .DS_Store
@@ -49,11 +57,25 @@ docs/.vitepress/dist/
 *.pem
 *.key
 *.p12
+.poisq_master_key
+*.keystore
+*.jks
+*.mobileprovision
 
 # Внутренние документы разработки (не публикуем)
 /SPEC-*.md
 /CAPABILITY*.md
 /tasks/
+
+# Аудиты безопасности и списки найденных уязвимостей (публичный SECURITY.md разрешён)
+/audit*/
+/security-*/
+/AUDIT*.md
+/SECURITY[-_]*.md
+FINDINGS*.md
+findings.json
+*.sarif
+
 AGENTS.md
 CLAUDE.md
 /app/ios/docs/
@@ -65,6 +87,8 @@ CLAUDE.md
 testdata/
 /aligner/tests/
 /app/ios/PoisqKit/Tests/
+/app/android/**/src/test/
+/app/android/**/src/androidTest/
 /tools/aligneval/*
 !/tools/aligneval/aligneval.py
 
