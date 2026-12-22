@@ -57,6 +57,7 @@ docs/.vitepress/dist/
 AGENTS.md
 CLAUDE.md
 /app/ios/docs/
+/app/docs/
 /*.png
 
 # Тесты и тестовые данные (храним локально, не публикуем)

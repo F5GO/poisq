@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- http:// разрешён, как и на iOS: домашний сервер часто без сертификата. Сами на http не переходим: только если пользователь указал его явно. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <!-- Свой центр сертификации, который пользователь сам установил на телефон. -->
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
