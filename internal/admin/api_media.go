@@ -69,9 +69,9 @@ func (s *AdminServer) handleTrackStream(w http.ResponseWriter, r *http.Request) 
 				ct := strings.ToLower(resp.Header.Get("Content-Type"))
 				if (resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusPartialContent) &&
 					!strings.Contains(ct, "xml") && !strings.Contains(ct, "json") && !strings.Contains(ct, "html") {
-					for k, vals := range resp.Header {
-						for _, v := range vals {
-							w.Header().Add(k, v)
+					for _, k := range []string{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Etag", "Last-Modified"} {
+						if v := resp.Header.Get(k); v != "" {
+							w.Header().Set(k, v)
 						}
 					}
 					w.WriteHeader(resp.StatusCode)

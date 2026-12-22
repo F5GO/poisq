@@ -439,9 +439,8 @@ func (s *AdminServer) tryServeFromNavidromeAPIOrCache(w http.ResponseWriter, r *
 		if err != nil {
 			continue
 		}
-		ct := strings.ToLower(resp.Header.Get("Content-Type"))
-		if resp.StatusCode == http.StatusOK && strings.HasPrefix(ct, "image/") {
-			w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
+		if ct, ok := safeImageContentType(resp.Header.Get("Content-Type"), nil); ok && resp.StatusCode == http.StatusOK {
+			w.Header().Set("Content-Type", ct)
 			w.Header().Set("Cache-Control", "public, max-age=86400")
 			_, _ = io.Copy(w, resp.Body)
 			_ = resp.Body.Close()

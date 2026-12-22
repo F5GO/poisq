@@ -25,6 +25,8 @@ const (
 	blobBurst         = 60
 	// maxBlobsPerDevice — сколько файлов одно устройство скачивает одновременно (фоновые загрузки альбома).
 	maxBlobsPerDevice = 32
+	// maxBlobs — на всю установку: каждая выдача держит в памяти окно файла.
+	maxBlobs = 256
 )
 
 var errFileChanged = errors.New("secure transport: file changed since the ticket was issued")
@@ -138,6 +140,8 @@ func (s *Server) serveBlob(w http.ResponseWriter, r *http.Request, token string)
 		http.NotFound(w, r)
 		return
 	}
+	out := newStallWriter(w)
+	defer out.done()
 	if !s.enterBlob(t.DeviceID) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		return
@@ -164,22 +168,24 @@ func (s *Server) serveBlob(w http.ResponseWriter, r *http.Request, token string)
 	h := w.Header()
 	h.Set("Content-Type", "application/octet-stream")
 	h.Set("ETag", `"`+hex.EncodeToString(t.Version[:])+`"`)
-	http.ServeContent(w, r, "", time.Time{}, newBlobReader(t.Key[:], t.Size, fetch))
+	http.ServeContent(out, r, "", time.Time{}, newBlobReader(t.Key[:], t.Size, fetch))
 }
 
 func (s *Server) enterBlob(device string) bool {
 	s.blobMu.Lock()
 	defer s.blobMu.Unlock()
-	if s.blobActive[device] >= maxBlobsPerDevice {
+	if s.blobActive[device] >= maxBlobsPerDevice || s.blobTotal >= maxBlobs {
 		return false
 	}
 	s.blobActive[device]++
+	s.blobTotal++
 	return true
 }
 
 func (s *Server) leaveBlob(device string) {
 	s.blobMu.Lock()
 	defer s.blobMu.Unlock()
+	s.blobTotal--
 	if s.blobActive[device]--; s.blobActive[device] <= 0 {
 		delete(s.blobActive, device)
 	}

@@ -25,6 +25,7 @@ Loaded in `internal/config/config.go`:
 | `ALIASES_SYNC_URL` | `https://raw.githubusercontent.com/F5GO/poisq/main/aliases.json` | URL for the daily alias sync. |
 | `ENABLE_DEBUG_API` | `false` | Enables the diagnostic routes `/_smart/test` and `/_smart/aliases` on port `:4534`. |
 | `BIO_FIRST_REQUEST_WAIT` | `25s` | How long a `getArtistInfo2` request waits for the background biography build on first access. Allowed range: `5s..30s`. |
+| `BIO_DAILY_LIMIT` | `200` | How many biographies per day may be built automatically when an artist is viewed. `0` means only manually from Studio. |
 | `ALIGNER_URL` | *(empty)* | Base URL of the `poisq-aligner` service (for example `http://aligner:4540`). If empty, karaoke runs in cloud mode. |
 | `ALIGNER_TOKEN` | *(empty)* | Bearer token for authorizing requests to `poisq-aligner`. |
 | `ALIGNER_MUSIC_PATH` | *(empty)* | Library root inside the `poisq-aligner` container, if it differs from `MUSIC_PATH`. |

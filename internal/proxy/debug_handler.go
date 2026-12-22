@@ -36,6 +36,11 @@ func HandleDebugTest(engine *search.Engine, dict *search.Dictionary) http.Handle
 			q = strings.TrimSpace(r.URL.Query().Get("query"))
 		}
 
+		if !smartQuery(q) {
+			http.Error(w, "query is too long", http.StatusBadRequest)
+			return
+		}
+
 		res := engine.ProcessQuery(q)
 
 		resp := DebugResponse{

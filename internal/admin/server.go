@@ -75,6 +75,7 @@ type AdminServer struct {
 	enrichmentSvc  *metadata.MediaEnrichmentService
 	acoustic       *metadata.AcousticIdentificationService
 	layout         *metadata.LibraryLayoutService
+	settingsMu     sync.Mutex // чтение-изменение-запись политик доступа
 	auditMu        sync.RWMutex
 	auditStatus    metadataAuditStatus
 	auditCancel    context.CancelFunc

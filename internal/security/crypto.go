@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,9 @@ func NewKeyCipher(secret string, dbPath string) (*KeyCipher, error) {
 			return nil, fmt.Errorf("не удалось инициализировать мастер-ключ шифрования: %w", err)
 		}
 		rawSecret = loaded
+	} else if len(rawSecret) < 16 || strings.HasPrefix(rawSecret, "придумайте_секретный") || strings.HasPrefix(rawSecret, "choose_a_secret") {
+		// Не отказываем: этим ключом уже зашифрованы данные работающих установок.
+		log.Printf("[WARN] POISQ_SECRET_KEY короткий или взят из примера: сохранённые ключи и пароли легко расшифровать. Задайте случайный и введите ключи в Studio заново")
 	}
 
 	hash := sha256.Sum256([]byte(rawSecret))
@@ -95,7 +99,7 @@ func MaskKey(plainKey string) string {
 	if n == 0 {
 		return ""
 	}
-	if n <= 8 {
+	if n <= 16 { // у короткого секрета восемь видимых знаков — это почти весь секрет
 		return string(runes[:1]) + "••••••"
 	}
 	return string(runes[:4]) + "••••••" + string(runes[n-4:])

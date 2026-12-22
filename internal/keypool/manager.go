@@ -44,6 +44,7 @@ type Manager struct {
 func NewManager(repo *db.KeyRepository, cipher *security.KeyCipher) *Manager {
 	if repo != nil {
 		_ = repo.ResetDecryptErrors()
+		_ = repo.SetProviderMask("navidrome", passwordMask) // прежние версии хранили начало и конец пароля
 	}
 	return &Manager{
 		repo:   repo,
@@ -69,8 +70,14 @@ func (m *Manager) AddKey(provider, label, plainKey string) (int64, error) {
 		return 0, err
 	}
 	mask := security.MaskKey(cleanKey)
+	if cleanProvider == "navidrome" {
+		mask = passwordMask
+	}
 	return m.repo.AddKey(cleanProvider, cleanLabel, encrypted, mask)
 }
+
+// passwordMask — вместо маски для пароля: в отличие от ключа API, человек мог взять его из слов.
+const passwordMask = "••••••••"
 
 func validProvider(value string) bool {
 	switch value {

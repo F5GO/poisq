@@ -9,6 +9,7 @@ package security
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,6 +123,8 @@ func (g *PathGuard) ValidateTarget(targetPath string, checkWriteExt bool) (strin
 		return "", ErrPathTraversal
 	}
 
+	requestedExt := strings.ToLower(filepath.Ext(absTarget))
+
 	// Разрешаем симлинки по ближайшему существующему родительскому каталогу
 	absTarget, err = resolveExistingAncestor(absTarget)
 	if err != nil {
@@ -150,7 +153,8 @@ func (g *PathGuard) ValidateTarget(targetPath string, checkWriteExt bool) (strin
 
 	if checkWriteExt {
 		ext := strings.ToLower(filepath.Ext(absTarget))
-		if !allowedWriteExts[ext] {
+		// Ссылка «песня.lrc → песня.flac» не должна подменить один тип файла другим.
+		if !allowedWriteExts[ext] || ext != requestedExt {
 			return "", fmt.Errorf("%w: %s", ErrForbiddenExtension, ext)
 		}
 	}
@@ -187,6 +191,38 @@ func resolveExistingAncestor(absPath string) (string, error) {
 		cur = parent
 	}
 	return absPath, nil
+}
+
+// ReadSidecar читает небольшой файл рядом с музыкой (.lrc, .nfo): только обычный файл того же расширения, что запрошен.
+// Ссылка на посторонний файл, именованный канал и файл больше limit — ошибка.
+func ReadSidecar(path string, limit int64) ([]byte, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(filepath.Ext(resolved), filepath.Ext(path)) {
+		return nil, ErrForbiddenExtension
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: не обычный файл", path)
+	}
+	f, err := os.Open(resolved)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("%s: файл больше %d байт", path, limit)
+	}
+	return data, nil
 }
 
 // IsAudioFile проверяет, является ли файл поддерживаемым аудиоформатом.

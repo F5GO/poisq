@@ -37,6 +37,9 @@ type TournamentResult struct {
 	Consensus  *ConsensusInfo        `json:"consensus,omitempty"`
 }
 
+// maxLyricsBytes — больше в песне не бывает: текст источника дальше уходит в выравнивание, ИИ и базу.
+const maxLyricsBytes = 128 << 10
+
 type guardedProvider struct {
 	prov    Provider
 	limiter *httpclient.ProviderLimiter
@@ -427,6 +430,11 @@ func (t *TournamentOrchestrator) runPhase(ctx context.Context, unavailable *atom
 			}
 			if content == "" && !lyr.Instrumental {
 				logger.Info("[TOURNAMENT] [%s] Ответ без текста (%s) — %s", g.prov.ID(), elapsed, label)
+				return
+			}
+
+			if len(content) > maxLyricsBytes || len(lyr.PlainLyrics) > maxLyricsBytes {
+				logger.Warn("[TOURNAMENT] [%s] Кандидат отклонён: текст длиннее %d КБ — %s", g.prov.ID(), maxLyricsBytes>>10, label)
 				return
 			}
 

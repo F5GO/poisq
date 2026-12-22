@@ -53,6 +53,12 @@ func (r *KeyRepository) AddKey(provider, label, encryptedKey, maskedKey string) 
 	return res.LastInsertId()
 }
 
+// SetProviderMask заменяет видимую маску всех ключей провайдера.
+func (r *KeyRepository) SetProviderMask(provider, mask string) error {
+	_, err := r.db.Exec(`UPDATE api_keys SET key_mask = ? WHERE provider = ? AND key_mask <> ?`, mask, provider, mask)
+	return err
+}
+
 // DeleteKey удаляет ключ по его ID.
 func (r *KeyRepository) DeleteKey(id int64) error {
 	_, err := r.db.Exec(`DELETE FROM api_keys WHERE id = ?`, id)

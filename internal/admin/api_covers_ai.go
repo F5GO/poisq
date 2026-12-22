@@ -27,7 +27,7 @@ func (s *AdminServer) SetMetadataArbiter(arbiter *ai.MetadataArbiter) {
 
 // handleCoverAIResolve разрешает спорные ситуации с обложками и альбомами с помощью нейросети Gemini 2.5 Flash.
 func (s *AdminServer) handleCoverAIResolve(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost && r.Method != http.MethodGet {
+	if r.Method != http.MethodPost { // запрос тратит лимит ИИ и меняет предложение
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}

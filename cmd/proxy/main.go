@@ -172,6 +172,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("[FATAL] Не удалось инициализировать очередь биографий: %v", err)
 	}
+	bioCoordinator.SetDailyLimit(cfg.BiographyDailyLimit)
 	bioCoordinator.SetAILimit(func() (time.Time, bool) {
 		if lim := keyPoolMgr.TextLimit(); lim != nil {
 			return lim.RetryAt, true
@@ -220,7 +221,8 @@ func main() {
 	audioAnalysisService := metadata.NewAudioAnalysisService(pathGuard, trackRepo, audioAnalysisRepo, stagingRepo, metadata.NewFFmpegLoudnessAnalyzer(""), 2)
 	mediaEnrichmentService := metadata.NewMediaEnrichmentService(pathGuard, stagingRepo, mediaEnrichmentRepo, metadata.NewListenBrainzClient())
 	if err := stagingService.RecoverIncomplete(context.Background()); err != nil {
-		log.Fatalf("[FATAL] Не удалось восстановить незавершённую транзакцию метаданных: %v", err)
+		// Недоступная папка или пропавшая копия не должны останавливать музыку: запись останется на следующий запуск.
+		logger.Error("[STAGING] Не удалось восстановить незавершённую запись метаданных: %v", err)
 	}
 	// Копии аудиофайлов нужны только на время записи; прежние версии хранили их бессрочно рядом с музыкой.
 	go func() {

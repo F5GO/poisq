@@ -39,8 +39,8 @@ type Server struct {
 	access      *security.PublicAccess // nil — веб-интерфейс Navidrome закрыт
 	secure      http.Handler           // протокол Secure Transport; nil — не подключён
 	ipHeader    string                 // заголовок доверенного прокси с адресом клиента
-	failures    *authFailures          // пара «адрес + имя»
-	clientFails *authFailures          // адрес по всем именам
+	logins      *loginGuard            // перебор паролей на обычном Subsonic
+	hints       *authFailures          // отказы «нужен защищённый вход» по адресу
 	bodyTimeout time.Duration
 }
 
@@ -76,6 +76,15 @@ var clientSuppliedHeaders = []string{
 	"X-Real-IP", "True-Client-IP", "CF-Connecting-IP", "CF-Visitor", "Remote-User",
 }
 
+// identityHeaders — имя пользователя от прокси входа (ExtAuth.UserHeader в Navidrome). С публичного входа их
+// убираем всегда: Navidrome доверяет адресу poisq и впустил бы под любым именем.
+var identityHeaders = []string{
+	"Remote-User", "X-Remote-User", "X-Forwarded-User", "X-Forwarded-Preferred-Username", "X-Forwarded-Email",
+	"X-Auth-Request-User", "X-Auth-Request-Email", "X-Auth-Request-Preferred-Username", "X-Authentik-Username",
+	"X-Authentik-Email", "X-WebAuth-User", "X-Token-User-Name", "X-Token-User-Email", "Tailscale-User-Login",
+	"Cf-Access-Authenticated-User-Email", "X-Pomerium-Claim-Email", "X-Vouch-User",
+}
+
 // SetClientIPHeader задаёт заголовок, который обратный прокси ПЕРЕЗАПИСЫВАЕТ адресом клиента. Остальным заголовкам
 // об адресе не верим: прокси передаёт их от клиента как есть. Вызывать до запуска HTTP-сервера.
 func (s *Server) SetClientIPHeader(name string) { s.ipHeader = name }
@@ -83,6 +92,11 @@ func (s *Server) SetClientIPHeader(name string) { s.ipHeader = name }
 // normalizeClientHeaders оставляет единственный проверенный источник адреса клиента — X-Real-IP.
 // Remote-User доступен только на домашнем порту: с публичного входа он дал бы войти под чужим именем.
 func (s *Server) normalizeClientHeaders(r *http.Request) {
+	if !isLANIngress(r) {
+		for _, h := range identityHeaders {
+			r.Header.Del(h)
+		}
+	}
 	if !s.trustedPeer(r.RemoteAddr) {
 		for _, h := range clientSuppliedHeaders {
 			r.Header.Del(h)
@@ -95,9 +109,6 @@ func (s *Server) normalizeClientHeaders(r *http.Request) {
 	}
 	if err == nil {
 		r.Header.Set("X-Real-IP", addr.Unmap().WithZone("").String())
-	}
-	if !isLANIngress(r) {
-		r.Header.Del("Remote-User")
 	}
 }
 
@@ -144,7 +155,7 @@ func (s *Server) SetBiographyCoordinator(requester biographyRequester, wait time
 
 // NewServer создает новый экземпляр реверс-прокси сервера с оптимизированным пулом соединений и кэшем.
 func NewServer(targetURL *url.URL, engine *search.Engine, dict *search.Dictionary, aliasMgr *search.AliasManager, enableDebugAPI bool) *Server {
-	srv := &Server{ipHeader: "X-Real-IP", failures: newAuthFailures(maxAuthFailures), clientFails: newAuthFailures(maxClientFailures), bodyTimeout: defaultBodyTimeout}
+	srv := &Server{ipHeader: "X-Real-IP", logins: newLoginGuard(), hints: newAuthFailures(maxHintRefusals), bodyTimeout: defaultBodyTimeout}
 	// Высокопроизводительный пул Keep-Alive соединений с Navidrome для мгновенной отдачи ответов
 	transport := &http.Transport{
 		Proxy: nil,
@@ -192,6 +203,7 @@ func NewServer(targetURL *url.URL, engine *search.Engine, dict *search.Dictionar
 	fanoutMgr := NewFanoutManager(targetURL, transport, memCache)
 	castAuth := newNavidromeAuth(targetURL, transport)
 	interceptor := NewInterceptor(engine, fanoutMgr, reverseProxy)
+	interceptor.verifyNative = castAuth.verifyNative
 	interceptor.verify = func(ctx context.Context, params url.Values) bool {
 		_, ok := castAuth.verify(ctx, params)
 		return ok
@@ -243,14 +255,26 @@ func NewServer(targetURL *url.URL, engine *search.Engine, dict *search.Dictionar
 		if !lan && strings.HasPrefix(r.URL.Path, "/rest/") && !securetransport.IsChannelRequest(r.Context()) &&
 			srv.access.RestrictsPlainSubsonic() {
 			if allowed, hint := srv.plainAllowed(r); !allowed {
+				// Отказ выдаёт, что имя есть в списке: без предела список аккаунтов перебирался бы.
+				client, now := LimitKey(r), time.Now()
+				if srv.hints.blocked(client, now) {
+					w.WriteHeader(http.StatusTooManyRequests)
+					return
+				}
+				srv.hints.add(client, now)
 				writeSubsonicError(w, r, 50, "This account accepts only the secure poisq connection", hint)
 				return
 			}
 		}
 
 		// Перебор паролей: неудачные входы считаются по паре «адрес + имя»; запросы из канала уже авторизованы.
-		if strings.HasPrefix(r.URL.Path, "/rest/") && !securetransport.IsChannelRequest(r.Context()) {
-			_, names, _ := subsonicParams(r)
+		// Contains, а не HasPrefix: при открытом веб-интерфейсе вход проверяют и пути вида /x/rest/…
+		if strings.Contains(r.URL.Path, "/rest/") && !securetransport.IsChannelRequest(r.Context()) {
+			params, names, _ := subsonicParams(r)
+			if len(params[oversizedForm]) > 0 { // имя за пределом прочитанного прошло бы мимо учёта
+				w.WriteHeader(http.StatusRequestEntityTooLarge)
+				return
+			}
 			name := ""
 			for i, n := range names {
 				if i > 0 && !strings.EqualFold(n, name) { // разные имена в одном запросе: какое возьмёт Navidrome, решать не нам
@@ -259,9 +283,14 @@ func NewServer(targetURL *url.URL, engine *search.Engine, dict *search.Dictionar
 				}
 				name = n
 			}
-			client := LimitKey(r)
-			key := client + "\x00" + strings.ToLower(name)
-			if now := time.Now(); srv.failures.blocked(key, now) || srv.clientFails.blocked(client, now) {
+			for _, cb := range params["callback"] {
+				if len(cb) > maxCallbackLen {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+			}
+			attempt, ok := srv.logins.begin(r.Context(), LimitKey(r), name)
+			if !ok {
 				w.WriteHeader(http.StatusTooManyRequests)
 				return
 			}
@@ -270,14 +299,17 @@ func NewServer(targetURL *url.URL, engine *search.Engine, dict *search.Dictionar
 			} else {
 				r.Header.Del("Accept-Encoding")
 			}
-			sniffer := &authSniffer{ResponseWriter: w}
-			defer func() {
-				if sniffer.rejected() {
-					now := time.Now()
-					srv.failures.add(key, now)
-					srv.clientFails.add(client, now)
+			sniffer := &authSniffer{ResponseWriter: w, attempt: attempt, public: isExtensionsPath(r.URL.Path)}
+			if r.Method == http.MethodHead {
+				if isMediaMethod(r.URL.Path) {
+					sniffer.mediaHead = true
+				} else { // у HEAD нет тела, и отказ был бы не виден
+					sniffer.headOnly = true
+					r = r.Clone(r.Context())
+					r.Method = http.MethodGet
 				}
-			}()
+			}
+			defer sniffer.settle()
 			w = sniffer
 		}
 
@@ -464,11 +496,15 @@ const (
 	secureAccounts = "accounts"
 )
 
+// oversizedForm — служебный ключ params: тело длиннее предела, часть параметров не прочитана.
+const oversizedForm = "\x00oversized"
+
 // subsonicParams — параметры запроса из адреса и тела формы, как их разберёт Navidrome (ParseForm), и все имена u.
 // Тело читается с ограничением и возвращается на место. ok = false, если параметры прочитаны не полностью.
 func subsonicParams(r *http.Request) (params url.Values, names []string, ok bool) {
 	params, err := url.ParseQuery(r.URL.RawQuery)
 	ok = err == nil
+	delete(params, oversizedForm)
 	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if r.Body != nil && r.Body != http.NoBody && mediaType == "application/x-www-form-urlencoded" {
 		const limit = 1 << 20
@@ -479,6 +515,10 @@ func subsonicParams(r *http.Request) (params url.Values, names []string, ok bool
 		ok = ok && err == nil && formErr == nil && len(body) <= limit
 		for k, v := range form {
 			params[k] = append(params[k], v...)
+		}
+		delete(params, oversizedForm)
+		if len(body) > limit {
+			params.Set(oversizedForm, "1")
 		}
 	}
 	return params, params["u"], ok

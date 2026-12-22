@@ -26,7 +26,8 @@ func AdminGuardMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		// Чужой сайт в браузере владельца может дёргать и GET (часть их тратит квоты ИИ). Открыть страницу по ссылке можно, вызвать API — нет.
-		if r.Header.Get("Sec-Fetch-Site") == "cross-site" &&
+		// same-site — это другая служба того же хоста (например, Navidrome на :4533): для Studio она такая же чужая.
+		if site := r.Header.Get("Sec-Fetch-Site"); (site == "cross-site" || site == "same-site") &&
 			(r.Method != http.MethodGet || r.Header.Get("Sec-Fetch-Mode") != "navigate" || strings.Contains(r.URL.Path, "/api/")) {
 			http.Error(w, `{"error":"cross-site request refused"}`, http.StatusForbidden)
 			return
@@ -35,6 +36,10 @@ func AdminGuardMiddleware(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "same-origin")
+		// API отдаёт и чужие файлы (обложки, аудио): открытые отдельной страницей, они не должны исполнять скрипты.
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		}
 
 		// Для мутирующих запросов проверяем Origin (если передан браузером),
 		// чтобы исключить кросс-доменные CSRF-вызовы с чужих сайтов при открытом localhost:4535
@@ -42,7 +47,7 @@ func AdminGuardMiddleware(next http.Handler) http.Handler {
 			origin := r.Header.Get("Origin")
 			if origin != "" {
 				parsedOrigin, err := url.Parse(origin)
-				if err != nil || !isSameHostOrLocal(parsedOrigin.Host, r.Host) {
+				if err != nil || !strings.EqualFold(parsedOrigin.Host, r.Host) {
 					http.Error(w, `{"error":"CSRF protection: origin mismatch"}`, http.StatusForbidden)
 					return
 				}
@@ -51,20 +56,6 @@ func AdminGuardMiddleware(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
-}
-
-func isSameHostOrLocal(originHost, reqHost string) bool {
-	if strings.EqualFold(originHost, reqHost) {
-		return true
-	}
-	// Разрешаем dev-сервер Vite (localhost:5173) и локальные вызовы к :4535
-	cleanOrigin := strings.ToLower(strings.Split(originHost, ":")[0])
-	cleanReq := strings.ToLower(strings.Split(reqHost, ":")[0])
-	if (cleanOrigin == "localhost" || cleanOrigin == "127.0.0.1") &&
-		(cleanReq == "localhost" || cleanReq == "127.0.0.1") {
-		return true
-	}
-	return false
 }
 
 // isAdminHost: локальный/частный IP-адрес, имя без точки или локальная зона — их не выдаст публичный DNS; плюс имена из ADMIN_HOSTS.

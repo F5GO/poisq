@@ -49,6 +49,7 @@ func (t *AudioTranscoder) TranscodeToOpusMono16k(ctx context.Context, audioFileP
 	args := []string{
 		"-hide_banner",
 		"-loglevel", "error",
+		"-protocol_whitelist", "file", // файл с чужими ссылками внутри не должен открыть сеть
 		"-i", safePath,
 		"-vn",
 		"-af", "highpass=f=100,lowpass=f=7500",

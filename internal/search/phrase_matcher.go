@@ -28,6 +28,9 @@ func MatchPhraseTokens(phrase string, dict *Dictionary) (string, []string, bool)
 		return "", nil, false
 	}
 
+	// Каждое слово — перебор словаря по всем вариантам, поэтому предел тот же, что и при пословном исправлении.
+	words = words[:min(len(words), maxFuzzyWords)]
+
 	entityVotes := make(map[string]int)
 	entityWeights := make(map[string]int)
 

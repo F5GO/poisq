@@ -121,6 +121,8 @@ func NewGeminiClient(keyPool *keypool.Manager) *GeminiClient {
 		model:   model,
 		client: &http.Client{
 			Timeout: 90 * time.Second,
+			// Ключ идёт в своём заголовке: при переходе на другой адрес Go его сам не уберёт.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
 }

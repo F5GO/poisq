@@ -24,7 +24,7 @@ func (w *AtomicTagWriter) VerifyTags(ctx context.Context, audioFilePath string, 
 	verifyCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	command := exec.CommandContext(verifyCtx, w.ffprobeExecutable,
-		"-v", "error", "-show_entries", "format_tags", "-of", "json", safeTarget)
+		"-v", "error", "-protocol_whitelist", "file", "-show_entries", "format_tags", "-of", "json", safeTarget)
 	stdout := &tagLimitedBuffer{limit: tagVerifyOutputMax}
 	stderr := &tagLimitedBuffer{limit: tagVerifyErrorMax}
 	command.Stdout = stdout

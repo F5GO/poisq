@@ -613,7 +613,23 @@ func evidenceOriginForDomain(domain string) string {
 	case hasHost("theaudiodb.com"):
 		return string(ProviderTheAudioDB)
 	}
-	return host
+	return registrableDomain(host)
+}
+
+// registrableDomain сводит поддомены к одному владельцу: a.example.com и b.example.com — не два независимых источника.
+func registrableDomain(host string) string {
+	if net.ParseIP(host) != nil {
+		return host
+	}
+	labels := strings.Split(host, ".")
+	keep := 2
+	if n := len(labels); n > 2 && len(labels[n-1]) == 2 {
+		switch labels[n-2] {
+		case "co", "com", "org", "net", "gov", "edu", "ac", "or", "ne":
+			keep = 3
+		}
+	}
+	return strings.Join(labels[max(0, len(labels)-keep):], ".")
 }
 
 // isWikipediaMirrorHost recognizes hosts that republish Wikipedia articles,

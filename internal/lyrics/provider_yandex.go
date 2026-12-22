@@ -20,6 +20,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -50,7 +51,28 @@ type yandexSearchResponse struct {
 // cleanTrackID преобразует сырое значение ID трека в строку без научных нотаций (float) и кавычек.
 func cleanTrackID(raw json.RawMessage) string {
 	s := strings.TrimSpace(string(raw))
-	return strings.Trim(s, "\"")
+	s = strings.Trim(s, "\"")
+	if !yandexTrackID.MatchString(s) { // ID подставляется в путь запроса
+		return ""
+	}
+	return s
+}
+
+var yandexTrackID = regexp.MustCompile(`^[0-9A-Za-z:-]{1,64}$`)
+
+// yandexDownloadHost сообщает, ведёт ли ссылка на файл текста в хранилище Яндекса, а не на произвольный адрес.
+func yandexDownloadHost(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, base := range []string{"yandex.net", "yandex.ru", "yandexcloud.net"} {
+		if host == base || strings.HasSuffix(host, "."+base) {
+			return true
+		}
+	}
+	return false
 }
 
 type yandexSupplementResponse struct {
@@ -129,6 +151,9 @@ func (p *YandexProvider) Fetch(ctx context.Context, query SearchQuery) (*Lyrics,
 	trackID, candArtist, candTitle, candDuration, hasSync, err := p.searchTrack(ctx, query)
 	if err != nil {
 		return nil, err
+	}
+	if trackID == "" {
+		return nil, ErrNotFound
 	}
 
 	// 2. Если передан OAuth-токен и Яндекс сообщает, что у трека есть синхронный текст (lyricsInfo.hasAvailableSyncLyrics),
@@ -291,6 +316,10 @@ func (p *YandexProvider) fetchLyricsEndpointWithAuth(ctx context.Context, trackI
 
 	if data.Result.DownloadURL == "" {
 		return nil, ErrNotFound
+	}
+
+	if !yandexDownloadHost(data.Result.DownloadURL) {
+		return nil, fmt.Errorf("yandex: посторонний адрес файла текста")
 	}
 
 	// Скачиваем файл LRC по downloadUrl

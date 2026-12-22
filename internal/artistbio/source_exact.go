@@ -625,12 +625,28 @@ func (s *LastFMSource) reportKeyFailure(id int64, status int) {
 	}
 }
 
-var providerTags = regexp.MustCompile(`(?s)<[^>]*>`)
+var (
+	providerTags    = regexp.MustCompile(`(?s)<[a-zA-Z/!?][^>]*>`)
+	providerBreaks  = regexp.MustCompile(`(?i)<br\s*/?>`)
+	unclosedMarkups = regexp.MustCompile(`<+([a-zA-Z/!?])`)
+)
+
+// PlainBiography убирает из текста разметку. Источники пишут кто угодно, а веб-клиенты показывают биографию как HTML,
+// поэтому сущности раскрываются до тегов (иначе «&lt;img …» ожил бы после проверки), и только потом теги удаляются.
+func PlainBiography(value string) string {
+	for range 8 {
+		next := providerBreaks.ReplaceAllString(html.UnescapeString(value), "\n")
+		next = unclosedMarkups.ReplaceAllString(providerTags.ReplaceAllString(next, ""), "$1")
+		if next == value {
+			return value
+		}
+		value = next
+	}
+	return strings.NewReplacer("<", "", "&", "").Replace(value) // нарочно вложенные сущности
+}
 
 func cleanProviderText(value string) string {
-	value = strings.NewReplacer("<br>", "\n", "<br/>", "\n", "<br />", "\n").Replace(value)
-	value = providerTags.ReplaceAllString(value, "")
-	value = html.UnescapeString(value)
+	value = PlainBiography(value)
 	lines := strings.Split(value, "\n")
 	output := lines[:0]
 	for _, line := range lines {

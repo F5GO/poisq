@@ -37,6 +37,15 @@ func (s *AdminServer) handleCast(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		cleanToken := strings.TrimSpace(req.Token)
+		// Сохранённый токен принадлежит прежнему адресу: на новый он без повторного ввода не уходит.
+		if prev, err := s.cast.Settings(); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		} else if next := strings.TrimRight(strings.TrimSpace(req.URL), "/"); next != "" && next != prev.URL &&
+			cleanToken == "" && !req.ClearToken && s.keyPool.HasKeys(cast.TokenProvider) {
+			writeJSONError(w, http.StatusBadRequest, "адрес Music Assistant изменён: введите токен заново")
+			return
+		}
 		if req.ClearToken || cleanToken != "" {
 			if keys, err := s.keyPool.ListKeys(); err == nil {
 				for _, k := range keys {

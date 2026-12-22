@@ -25,6 +25,7 @@
 | `ALIASES_SYNC_URL` | `https://raw.githubusercontent.com/F5GO/poisq/main/aliases.json` | URL для ежедневной синхронизации алиасов. |
 | `ENABLE_DEBUG_API` | `false` | Включает диагностические маршруты `/_smart/test` и `/_smart/aliases` на порту `:4534`. |
 | `BIO_FIRST_REQUEST_WAIT` | `25s` | Сколько запрос `getArtistInfo2` ждёт готовности фоновой сборки биографии при первом обращении. Допустимый диапазон: `5s..30s`. |
+| `BIO_DAILY_LIMIT` | `200` | Сколько биографий в сутки можно собрать автоматически, при просмотре артиста. `0` — только вручную из Studio. |
 | `ALIGNER_URL` | *(пусто)* | Базовый URL сервиса `poisq-aligner` (например, `http://aligner:4540`). Если пусто, караоке работает в облачном режиме. |
 | `ALIGNER_TOKEN` | *(пусто)* | Bearer-токен для авторизации запросов к `poisq-aligner`. |
 | `ALIGNER_MUSIC_PATH` | *(пусто)* | Корень медиатеки внутри контейнера `poisq-aligner`, если путь отличается от `MUSIC_PATH`. |

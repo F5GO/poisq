@@ -70,6 +70,8 @@ func (s *AdminServer) handleSecureTransport(w http.ResponseWriter, r *http.Reque
 	switch r.Method {
 	case http.MethodGet:
 	case http.MethodPost:
+		s.settingsMu.Lock()
+		defer s.settingsMu.Unlock()
 		var st secureTransportSettings
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&st); err != nil {
 			writeJSONError(w, http.StatusBadRequest, "invalid request body")

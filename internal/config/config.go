@@ -81,6 +81,9 @@ type Config struct {
 	// BiographyFirstRequestWait limits how long a Subsonic request waits for
 	// an accepted detached biography job before returning the upstream result.
 	BiographyFirstRequestWait time.Duration
+
+	// BiographyDailyLimit — сколько биографий в сутки можно заказать просмотром артиста (0 — только из Studio).
+	BiographyDailyLimit int
 }
 
 // Load считывает конфигурацию из переменных окружения или устанавливает значения по умолчанию.
@@ -132,6 +135,12 @@ func Load() (*Config, error) {
 		biographyWait = 25 * time.Second
 	}
 
+	biographyDaily, err := strconv.Atoi(strings.TrimSpace(getEnv("BIO_DAILY_LIMIT", "200")))
+	if err != nil || biographyDaily < 0 {
+		log.Printf("[WARN] Некорректный BIO_DAILY_LIMIT, используется 200")
+		biographyDaily = 200
+	}
+
 	cfg := &Config{
 		ListenAddr:                listenAddr,
 		AdminListenAddr:           adminListenAddr,
@@ -153,6 +162,7 @@ func Load() (*Config, error) {
 		AlignerToken:              getEnv("ALIGNER_TOKEN", ""),
 		AlignerMusicPath:          strings.TrimSpace(getEnv("ALIGNER_MUSIC_PATH", "")),
 		BiographyFirstRequestWait: biographyWait,
+		BiographyDailyLimit:       biographyDaily,
 	}
 
 	return cfg, nil

@@ -479,7 +479,7 @@ func (s *Store) EffectiveBiography(ctx context.Context, artistID string) (Effect
 	}
 
 	if strings.TrimSpace(manualText) != "" {
-		result.Text = manualText
+		result.Text = PlainBiography(manualText)
 		result.Source = ProviderManual
 		result.SourceURL = manualURL
 		result.Manual = true
@@ -495,6 +495,7 @@ func (s *Store) EffectiveBiography(ctx context.Context, artistID string) (Effect
 		result.Text = russianText
 		result.Translated = true
 	}
+	result.Text = PlainBiography(result.Text) // в базе могли остаться записи прежних версий
 	if strings.TrimSpace(result.Text) == "" {
 		return EffectiveBiography{}, false, nil
 	}

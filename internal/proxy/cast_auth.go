@@ -6,6 +6,7 @@ package proxy
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -50,6 +51,55 @@ func (a *navidromeAuth) check(r *http.Request) (string, bool) {
 		}
 	}
 	return a.verify(r.Context(), params)
+}
+
+// verifyNative спрашивает Navidrome, действителен ли токен веб-интерфейса. Успех кешируется как в verify.
+func (a *navidromeAuth) verifyNative(req *http.Request) bool {
+	token := req.Header.Get("X-ND-Authorization")
+	if token == "" {
+		return false
+	}
+	sum := sha256.Sum256([]byte(token))
+	key := "native\x00" + string(sum[:])
+	a.mu.Lock()
+	until, ok := a.valid[key]
+	a.mu.Unlock()
+	if ok && time.Now().Before(until) {
+		return true
+	}
+	check, err := http.NewRequestWithContext(req.Context(), http.MethodGet, a.target.JoinPath("api", "keepalive", "poisq").String(), nil)
+	if err != nil {
+		return false
+	}
+	check.Header.Set("X-ND-Authorization", token)
+	resp, err := a.client.Do(check)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	a.remember(key)
+	return true
+}
+
+func (a *navidromeAuth) remember(key string) {
+	now := time.Now()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.valid) >= 1000 { // чистим просроченные; если всё ещё >= 1000, сбрасываем карту целиком
+		for k, t := range a.valid {
+			if now.After(t) {
+				delete(a.valid, k)
+			}
+		}
+		if len(a.valid) >= 1000 {
+			clear(a.valid)
+		}
+	}
+	a.valid[key] = now.Add(navAuthTTL)
 }
 
 // verify спрашивает Navidrome (/rest/ping), действительны ли данные входа из params, и возвращает проверенное имя.
@@ -106,18 +156,6 @@ func (a *navidromeAuth) verify(ctx context.Context, params url.Values) (string, 
 		return "", false
 	}
 
-	a.mu.Lock()
-	if len(a.valid) >= 1000 { // чистим просроченные; если всё ещё >= 1000, сбрасываем карту целиком
-		for k, t := range a.valid {
-			if now.After(t) {
-				delete(a.valid, k)
-			}
-		}
-		if len(a.valid) >= 1000 {
-			clear(a.valid)
-		}
-	}
-	a.valid[key] = now.Add(navAuthTTL)
-	a.mu.Unlock()
+	a.remember(key)
 	return parts[0], true
 }

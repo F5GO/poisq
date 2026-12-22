@@ -13,6 +13,9 @@ import (
 	"time"
 )
 
+// oneLine не даёт названию трека или ответу чужого сервера подделать строку журнала или управлять терминалом.
+var oneLine = strings.NewReplacer("\n", `\n`, "\r", `\r`, "\x1b", `\x1b`)
+
 // Level определяет уровень важности сообщения лога.
 type Level int
 
@@ -92,7 +95,7 @@ func logWithLevel(lvl Level, prefix string, format string, v ...any) {
 	}
 
 	timestamp := time.Now().Format("2006/01/02 15:04:05")
-	msg := fmt.Sprintf(format, v...)
+	msg := oneLine.Replace(fmt.Sprintf(format, v...))
 	line := fmt.Sprintf("%s [%s] %s\n", timestamp, prefix, msg)
 
 	mu.Lock()

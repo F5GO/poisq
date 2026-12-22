@@ -22,10 +22,21 @@ type ResponseItem struct {
 
 // MemoryCache потокобезопасный кэш с автоматической очисткой устаревших записей.
 type MemoryCache struct {
-	mu       sync.RWMutex
-	items    map[string]ResponseItem
-	maxItems int
+	mu         sync.RWMutex
+	items      map[string]ResponseItem
+	maxItems   int
+	bytes      int
 	defaultTTL time.Duration
+}
+
+const (
+	maxCacheBytes = 64 << 20 // всего тел ответов
+	maxItemBytes  = 4 << 20  // ответ крупнее не кешируется
+)
+
+func (c *MemoryCache) deleteLocked(key string) {
+	c.bytes -= len(c.items[key].Body)
+	delete(c.items, key)
 }
 
 // NewMemoryCache создает новый кэш с заданным лимитом элементов и временем жизни по умолчанию.
@@ -62,7 +73,7 @@ func (c *MemoryCache) Get(key string) ([]byte, http.Header, int, bool) {
 	if time.Now().After(item.ExpiresAt) {
 		c.mu.Lock()
 		if cur, exists := c.items[key]; exists && time.Now().After(cur.ExpiresAt) {
-			delete(c.items, key)
+			c.deleteLocked(key)
 		}
 		c.mu.Unlock()
 		return nil, nil, 0, false
@@ -83,6 +94,10 @@ func (c *MemoryCache) Set(key string, body []byte, headers http.Header, statusCo
 		ttl = c.defaultTTL
 	}
 
+	if len(body) > maxItemBytes {
+		return
+	}
+
 	clonedHeaders := make(http.Header, len(headers))
 	for k, vv := range headers {
 		clonedHeaders[k] = append([]string(nil), vv...)
@@ -90,6 +105,12 @@ func (c *MemoryCache) Set(key string, body []byte, headers http.Header, statusCo
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
+	c.deleteLocked(key)
+	for len(c.items) > 0 && c.bytes+len(body) > maxCacheBytes {
+		c.evictOldestLocked(max(1, len(c.items)/3))
+	}
+	c.bytes += len(body)
 
 	// Если кэш переполнен, удаляем случайную треть устаревших или старых записей
 	if len(c.items) >= c.maxItems {
@@ -109,6 +130,7 @@ func (c *MemoryCache) Clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.items = make(map[string]ResponseItem, c.maxItems)
+	c.bytes = 0
 }
 
 // evictOldestLocked вытесняет указанное число записей при превышении лимита.
@@ -119,7 +141,7 @@ func (c *MemoryCache) evictOldestLocked(count int) {
 	// Сначала чистим уже просроченные записи
 	for k, item := range c.items {
 		if now.After(item.ExpiresAt) {
-			delete(c.items, k)
+			c.deleteLocked(k)
 			evicted++
 			if evicted >= count {
 				return
@@ -129,7 +151,7 @@ func (c *MemoryCache) evictOldestLocked(count int) {
 
 	// Если все еще нужно освободить место, удаляем любые первые записи
 	for k := range c.items {
-		delete(c.items, k)
+		c.deleteLocked(k)
 		evicted++
 		if evicted >= count {
 			return
@@ -145,7 +167,7 @@ func (c *MemoryCache) startJanitor(interval time.Duration) {
 		now := time.Now()
 		for k, item := range c.items {
 			if now.After(item.ExpiresAt) {
-				delete(c.items, k)
+				c.deleteLocked(k)
 			}
 		}
 		c.mu.Unlock()

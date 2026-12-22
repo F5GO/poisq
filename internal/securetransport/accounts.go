@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -22,30 +23,37 @@ const (
 	// не закрывали владельцу вход.
 	loginPerMinuteAccount = 100.0 / 15
 	loginBurstAccount     = 100
-	loginPerMinuteIP      = 30.0 / 15
-	loginBurstIP          = 30
+	// После него — общий предел на первые попытки с новых адресов: перебор с тысяч адресов тоже конечен.
+	loginPerMinuteStrangers = 1000.0 / 15
+	loginBurstStrangers     = 1000
+	loginPerMinuteIP        = 30.0 / 15
+	loginBurstIP            = 30
 )
 
 // Accounts — вход по каналу и токены устройств. Navidrome проверяет пароль; Studio хранит только устройства.
 type Accounts struct {
-	devices  *DeviceStore
-	verifier Verifier
-	now      func() time.Time
-	users    *rateLimiter // пара «адрес + аккаунт»
-	names    *rateLimiter // неудачи аккаунта со всех адресов
-	failed   *failedPairs // пары с недавней неудачей: после исчерпания names входят только остальные
-	ips      *rateLimiter
-	onRevoke func(ids ...string)
+	devices   *DeviceStore
+	verifier  Verifier
+	now       func() time.Time
+	users     *rateLimiter // пара «адрес + аккаунт»
+	names     *rateLimiter // неудачи аккаунта со всех адресов
+	failed    *failedPairs // пары с недавней неудачей: после исчерпания names входят только остальные
+	strangers *rateLimiter // первые попытки новых пар после исчерпания names
+	alerts    *rateLimiter // предупреждение о переборе — не чаще раза в окно на аккаунт
+	ips       *rateLimiter
+	onRevoke  func(ids ...string)
 }
 
 // NewAccounts подключает хранилище устройств и проверку учётных данных.
 func NewAccounts(devices *DeviceStore, verifier Verifier) *Accounts {
 	return &Accounts{
 		devices: devices, verifier: verifier, now: time.Now,
-		users:  newRateLimiter(loginPerMinuteUser, loginBurstUser, maxRateEntries),
-		names:  newRateLimiter(loginPerMinuteAccount, loginBurstAccount, maxRateEntries),
-		ips:    newRateLimiter(loginPerMinuteIP, loginBurstIP, maxRateEntries),
-		failed: newFailedPairs(time.Duration(loginBurstAccount/loginPerMinuteAccount*float64(time.Minute)), maxRateEntries),
+		users:     newRateLimiter(loginPerMinuteUser, loginBurstUser, maxRateEntries),
+		names:     newRateLimiter(loginPerMinuteAccount, loginBurstAccount, maxRateEntries),
+		strangers: newRateLimiter(loginPerMinuteStrangers, loginBurstStrangers, maxRateEntries),
+		alerts:    newRateLimiter(1.0/15, 1, maxRateEntries),
+		ips:       newRateLimiter(loginPerMinuteIP, loginBurstIP, maxRateEntries),
+		failed:    newFailedPairs(time.Duration(loginBurstAccount/loginPerMinuteAccount*float64(time.Minute)), maxRateEntries),
 	}
 }
 
@@ -172,8 +180,13 @@ func (a *Accounts) login(ctx context.Context, srv *Server, sess *Session, body [
 	// Общий предел аккаунта считает только неудачи. Когда он исчерпан, отказ получают лишь пары, которые уже
 	// ошибались (или пробуют прямо сейчас): чужие ошибки не закрывают владельцу вход с нового адреса,
 	// а перебор с многих адресов получает не больше одной попытки на адрес за окно.
-	if a.names.exhausted(name, now) && !a.failed.claim(pair, now) {
-		return writeStatus(w, StatusRateLimited)
+	if a.names.exhausted(name, now) {
+		if a.alerts.allow(name, now) {
+			log.Printf("[SECURITY] Перебор пароля аккаунта %q: исчерпан общий предел неудачных входов", user)
+		}
+		if !a.failed.claim(pair, now) || !a.strangers.allow(name, now) {
+			return writeStatus(w, StatusRateLimited)
+		}
 	}
 	switch a.verifier.Verify(ctx, user, password) {
 	case VerifyRejected:
@@ -221,10 +234,11 @@ func (a *Accounts) resume(ctx context.Context, srv *Server, sess *Session, body 
 	case err != nil:
 		return writeStatus(w, StatusUnavailable)
 	}
-	// Пароль сверяется до обновления токена: смена пароля или удаление пользователя в Navidrome отзывает все его устройства.
+	// Пароль сверяется до обновления токена: смена пароля или удаление пользователя
+	// в Navidrome отзывает все устройства с отвергнутым паролем; уже вошедшие с новым остаются.
 	switch a.verifier.Verify(ctx, d.Username, password) {
 	case VerifyRejected:
-		if ids, err := a.devices.RevokeUser(ctx, d.Username); err == nil {
+		if ids, err := a.devices.RevokeStale(ctx, d.Username, password); err == nil {
 			a.revoked(ids...)
 		}
 		return writeStatus(w, StatusRevoked)
@@ -247,5 +261,6 @@ func (a *Accounts) resume(ctx context.Context, srv *Server, sess *Session, body 
 	if ok, status := a.stillActive(ctx, srv, d.ID); !ok {
 		return writeStatus(w, status)
 	}
+	a.ips.refund(sess.ip) // за одним адресом бывает много устройств, их обычные входы не перебор
 	return credentialResponse(w, d, next)
 }

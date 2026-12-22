@@ -161,11 +161,13 @@ func (s *StagingService) ApplyProposalWithCustomCover(ctx context.Context, propo
 			}
 		}
 
-		txID, backup, err := s.beginWriteback(ctx, rec, "cover", filepath.Join(rec.FolderPath, fileName), rec.CurrentJSON)
+		// Копия делается ровно того файла, который заменит обложка: папка могла найтись по похожему имени.
+		folder := s.coverFetch.ResolveFolder(rec.FolderPath)
+		txID, backup, err := s.beginWriteback(ctx, rec, "cover", filepath.Join(folder, fileName), rec.CurrentJSON)
 		if err != nil {
 			return err
 		}
-		w, h, err := s.coverFetch.DownloadAndSaveRoleAtomically(ctx, rec.FolderPath, targetURL, fileName)
+		w, h, err := s.coverFetch.DownloadAndSaveRoleAtomically(ctx, folder, targetURL, fileName)
 		if err != nil {
 			return s.rollbackWriteback(ctx, txID, backup, err)
 		}
@@ -765,6 +767,19 @@ func (s *StagingService) beginWriteback(ctx context.Context, rec *db.StagingChan
 	if err != nil {
 		return "", BackupInfo{}, err
 	}
+	// Незавершённая запись того же файла при запуске вернёт его прежнее содержимое: новую поверх неё не начинаем.
+	incomplete, err := s.writebacks.ListIncomplete(ctx)
+	for _, tx := range incomplete {
+		if tx.TargetPath == backup.TargetPath {
+			err = fmt.Errorf("прошлая запись этого файла не завершена: проверьте, что папка доступна, и перезапустите poisq")
+		}
+	}
+	if err != nil {
+		if backup.BackupPath != "" {
+			_ = os.Remove(backup.BackupPath)
+		}
+		return "", BackupInfo{}, err
+	}
 	err = s.writebacks.CreatePrepared(ctx, db.WritebackTransaction{
 		TransactionID: txID, ProposalID: rec.ID, Kind: kind, TargetPath: backup.TargetPath,
 		BackupPath: backup.BackupPath, OriginalExists: backup.OriginalExists, OriginalSize: backup.OriginalSize,
@@ -1183,74 +1198,83 @@ func (s *StagingService) undoLegacyProposal(ctx context.Context, rec *db.Staging
 	return s.stagingRepo.MarkStatus(rec.ID, "reverted")
 }
 
+// RecoverIncomplete завершает или откатывает записи, прерванные перезапуском. Сбой одной не мешает остальным:
+// она остаётся незавершённой до следующего запуска, а её файл до тех пор не меняется (см. beginWriteback).
 func (s *StagingService) RecoverIncomplete(ctx context.Context) error {
 	incomplete, err := s.writebacks.ListIncomplete(ctx)
 	if err != nil {
 		return err
 	}
+	var failed []error
 	for _, tx := range incomplete {
-		rec, err := s.stagingRepo.GetByID(tx.ProposalID)
-		if err != nil {
-			return err
-		}
-		if err := s.writer.RestoreBackup(backupFromTransaction(tx), tx.TransactionID); err != nil {
-			return err
-		}
-		if err := s.reconcileRestored(ctx, tx, rec); err != nil {
-			return err
-		}
-		if tx.State == "undoing" {
-			if err := s.writebacks.CompleteUndo(ctx, tx.TransactionID, tx.ProposalID); err != nil {
-				return err
-			}
-		} else if err := s.writebacks.UpdateState(ctx, tx.TransactionID, "rolled_back", fmt.Errorf("recovered incomplete writeback")); err != nil {
-			return err
+		if err := s.recoverOne(ctx, tx); err != nil {
+			failed = append(failed, fmt.Errorf("%s: %w", tx.TargetPath, err))
 		}
 	}
 	committed, err := s.writebacks.ListCommittedUnreconciled(ctx)
 	if err != nil {
-		return err
+		return errors.Join(append(failed, err)...)
 	}
 	for _, tx := range committed {
-		rec, err := s.stagingRepo.GetByID(tx.ProposalID)
-		if err != nil {
-			return err
-		}
-		if tx.Kind == "nfo" {
-			// The file commit is already durable; no database projection is required.
-		} else if tx.Kind == "cover" {
-			if rec.ChangeType == "artwork" {
-				if err := s.reconcileArtworkApplied(ctx, rec, tx.TargetPath); err != nil {
-					return err
-				}
-			} else {
-				has, width, height, _ := s.coverFetch.InspectFolderCover(rec.FolderPath)
-				if err := s.tracksRepo.UpdateCoverInfo(rec.FolderPath, has, width, height); err != nil {
-					return err
-				}
-			}
-		} else {
-			var proposed CanonicalTagSet
-			if err := json.Unmarshal([]byte(rec.ProposedJSON), &proposed); err != nil {
-				return err
-			}
-			if err := s.reconcileAppliedTags(ctx, rec, proposed, tx.TransactionID); err != nil {
-				return err
-			}
-		}
-		if err := s.writebacks.MarkReconciled(ctx, tx.TransactionID); err != nil {
-			return err
+		if err := s.reconcileCommitted(ctx, tx); err != nil {
+			failed = append(failed, fmt.Errorf("%s: %w", tx.TargetPath, err))
 		}
 	}
 	if s.mover != nil {
 		if err := s.mover.Recover(ctx); err != nil {
-			return err
+			failed = append(failed, err)
 		}
 		if err := s.mover.RepairOwnership(ctx); err != nil {
 			logger.Warn("[LAYOUT] Не удалось восстановить владельца файлов прошлых переносов: %v", err)
 		}
 	}
-	return nil
+	return errors.Join(failed...)
+}
+
+func (s *StagingService) recoverOne(ctx context.Context, tx db.WritebackTransaction) error {
+	rec, err := s.stagingRepo.GetByID(tx.ProposalID)
+	if err != nil {
+		return err
+	}
+	if err := s.writer.RestoreBackup(backupFromTransaction(tx), tx.TransactionID); err != nil {
+		return err
+	}
+	if err := s.reconcileRestored(ctx, tx, rec); err != nil {
+		return err
+	}
+	if tx.State == "undoing" {
+		return s.writebacks.CompleteUndo(ctx, tx.TransactionID, tx.ProposalID)
+	}
+	return s.writebacks.UpdateState(ctx, tx.TransactionID, "rolled_back", fmt.Errorf("recovered incomplete writeback"))
+}
+
+func (s *StagingService) reconcileCommitted(ctx context.Context, tx db.WritebackTransaction) error {
+	rec, err := s.stagingRepo.GetByID(tx.ProposalID)
+	if err != nil {
+		return err
+	}
+	switch {
+	case tx.Kind == "nfo":
+		// The file commit is already durable; no database projection is required.
+	case tx.Kind == "cover" && rec.ChangeType == "artwork":
+		if err := s.reconcileArtworkApplied(ctx, rec, tx.TargetPath); err != nil {
+			return err
+		}
+	case tx.Kind == "cover":
+		has, width, height, _ := s.coverFetch.InspectFolderCover(rec.FolderPath)
+		if err := s.tracksRepo.UpdateCoverInfo(rec.FolderPath, has, width, height); err != nil {
+			return err
+		}
+	default:
+		var proposed CanonicalTagSet
+		if err := json.Unmarshal([]byte(rec.ProposedJSON), &proposed); err != nil {
+			return err
+		}
+		if err := s.reconcileAppliedTags(ctx, rec, proposed, tx.TransactionID); err != nil {
+			return err
+		}
+	}
+	return s.writebacks.MarkReconciled(ctx, tx.TransactionID)
 }
 
 type stagedArtworkProjection struct {

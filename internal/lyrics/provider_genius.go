@@ -56,6 +56,12 @@ func NewGeniusProvider(timeout time.Duration) *GeniusProvider {
 	return &GeniusProvider{
 		client: &http.Client{
 			Timeout: timeout,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 5 || !geniusURL(req.URL) {
+					return http.ErrUseLastResponse
+				}
+				return nil
+			},
 			Transport: &http.Transport{
 				MaxIdleConns:        100,
 				MaxIdleConnsPerHost: 20,
@@ -145,10 +151,14 @@ func (p *GeniusProvider) searchSongURL(ctx context.Context, q SearchQuery) (stri
 	return "", "", "", ErrNotFound
 }
 
+func geniusURL(u *url.URL) bool {
+	host := strings.ToLower(u.Host)
+	return u.Scheme == "https" && (host == "genius.com" || strings.HasSuffix(host, ".genius.com"))
+}
+
 func (p *GeniusProvider) scrapeLyrics(ctx context.Context, pageURL, candArtist, candTitle string) (*Lyrics, error) {
 	parsedURL, err := url.Parse(pageURL)
-	if err != nil || parsedURL.Scheme != "https" ||
-		(!strings.EqualFold(parsedURL.Host, "genius.com") && !strings.HasSuffix(strings.ToLower(parsedURL.Host), ".genius.com")) {
+	if err != nil || !geniusURL(parsedURL) {
 		return nil, ErrNotFound
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsedURL.String(), nil)

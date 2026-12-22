@@ -36,6 +36,11 @@ type NavidromeVerifier struct {
 
 // NewNavidromeVerifier создаёт проверку для Navidrome по адресу base (внутренняя docker-сеть).
 func NewNavidromeVerifier(base *url.URL, transport http.RoundTripper) *NavidromeVerifier {
+	if transport == nil { // без HTTP_PROXY из окружения: токен входа не должен уйти через посторонний прокси
+		direct := http.DefaultTransport.(*http.Transport).Clone()
+		direct.Proxy = nil
+		transport = direct
+	}
 	return &NavidromeVerifier{base: base, client: &http.Client{Transport: transport, Timeout: 5 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }

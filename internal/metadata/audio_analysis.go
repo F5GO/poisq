@@ -54,7 +54,7 @@ func (a *FFmpegLoudnessAnalyzer) Analyze(ctx context.Context, path string) (Loud
 	analysisCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	command := exec.CommandContext(analysisCtx, a.executable,
-		"-hide_banner", "-nostats", "-nostdin", "-i", path,
+		"-hide_banner", "-nostats", "-nostdin", "-protocol_whitelist", "file", "-i", path,
 		"-filter_complex", "ebur128=peak=true", "-f", "null", "-")
 	stderr := &limitedBuffer{limit: audioAnalysisLogMax}
 	command.Stdout = io.Discard

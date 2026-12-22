@@ -120,6 +120,13 @@ func (s *Store) JobState(ctx context.Context, artistID string) (JobState, bool, 
 	return state, true, nil
 }
 
+// JobsRequestedSince считает задачи, поставленные после указанного времени.
+func (s *Store) JobsRequestedSince(ctx context.Context, since time.Time) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM artist_bio_jobs WHERE requested_at > ?`, since.Unix()).Scan(&n)
+	return n, err
+}
+
 // QueueJob records admission before any external operation. Terminal results
 // and active jobs are not re-admitted unless force is explicitly requested.
 func (s *Store) QueueJob(ctx context.Context, artistID, artistName string, force bool, requestedAt time.Time) (JobState, bool, error) {

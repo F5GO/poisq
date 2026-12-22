@@ -299,7 +299,7 @@ func candidateFromSource(artist ResolvedArtist, provider Provider, result Biogra
 	candidate := Candidate{
 		ArtistID: artist.Context.ArtistID, Provider: provider,
 		SourceArtistID: strings.TrimSpace(result.SourceArtistID), SourceURL: result.SourceURL,
-		OriginalText: result.OriginalText, OriginalLanguage: strings.TrimSpace(result.LanguageHint),
+		OriginalText: strings.TrimSpace(PlainBiography(result.OriginalText)), OriginalLanguage: strings.TrimSpace(result.LanguageHint),
 		MatchConfidence: result.MatchConfidence, Status: CandidateFetched,
 		EvidenceJSON: string(evidence), FetchedAt: now, UpdatedAt: now,
 	}

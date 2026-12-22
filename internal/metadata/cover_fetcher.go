@@ -24,6 +24,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/F5GO/poisq/internal/security"
@@ -69,7 +70,8 @@ func NewCoverFetcher(guard *security.PathGuard) *CoverFetcher {
 	return &CoverFetcher{
 		guard: guard,
 		client: &http.Client{
-			Timeout: 15 * time.Second,
+			Timeout:   15 * time.Second,
+			Transport: publicOnlyTransport(),
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if len(via) >= 5 {
 					return errors.New("слишком много перенаправлений при скачивании обложки")
@@ -103,11 +105,22 @@ func (cf *CoverFetcher) InspectFolderCover(folderPath string) (hasCover bool, wi
 	if foundPath == "" && safeFolder != folderPath {
 		foundPath = FindCoverAnywhere(root, folderPath)
 	}
+	// Поиск перебирает похожие пути: найденное вне медиатеки не читаем.
+	if foundPath != "" && cf.guard != nil {
+		if _, err := cf.guard.ValidateTarget(foundPath, false); err != nil {
+			foundPath = ""
+		}
+	}
 	if foundPath == "" {
 		// Проверяем наличие встроенной обложки внутри аудиофайлов этой папки
 		targetDir := ResolveFuzzyDirectory(root, safeFolder)
 		if targetDir == "" {
 			targetDir = safeFolder
+		}
+		if cf.guard != nil {
+			if _, err := cf.guard.ValidateTarget(targetDir, false); err != nil {
+				return false, 0, 0, ""
+			}
 		}
 		if imgBytes, _ := ExtractCoverFromAudioOrDir(targetDir); len(imgBytes) > 0 {
 			cfg, _, err := image.DecodeConfig(bytes.NewReader(imgBytes))
@@ -284,23 +297,26 @@ func (cf *CoverFetcher) DownloadAndSaveAtomically(ctx context.Context, folderPat
 	return cf.DownloadAndSaveRoleAtomically(ctx, folderPath, imageURL, "cover.jpg")
 }
 
-func (cf *CoverFetcher) DownloadAndSaveRoleAtomically(ctx context.Context, folderPath, imageURL, fileName string) (int, int, error) {
-	if !allowedArtworkFileName(fileName) {
-		return 0, 0, fmt.Errorf("invalid artwork role filename")
-	}
+// ResolveFolder возвращает папку, в которую DownloadAndSaveRoleAtomically запишет файл.
+func (cf *CoverFetcher) ResolveFolder(folderPath string) string {
 	root := ""
 	if cf.guard != nil {
 		root = cf.guard.Root()
 	}
-
-	targetDir := folderPath
 	if resolved := ResolveFuzzyDirectory(root, folderPath); resolved != "" {
-		targetDir = resolved
-	} else if root != "" && !filepath.IsAbs(targetDir) {
-		targetDir = filepath.Join(root, targetDir)
+		return resolved
 	}
+	if root != "" && !filepath.IsAbs(folderPath) {
+		return filepath.Join(root, folderPath)
+	}
+	return folderPath
+}
 
-	targetCover := filepath.Join(targetDir, fileName)
+func (cf *CoverFetcher) DownloadAndSaveRoleAtomically(ctx context.Context, folderPath, imageURL, fileName string) (int, int, error) {
+	if !allowedArtworkFileName(fileName) {
+		return 0, 0, fmt.Errorf("invalid artwork role filename")
+	}
+	targetCover := filepath.Join(cf.ResolveFolder(folderPath), fileName)
 	safeTarget, err := cf.guard.ValidateTarget(targetCover, true)
 	if err != nil {
 		return 0, 0, err
@@ -398,8 +414,32 @@ func validatePublicCoverURL(rawURL string) error {
 	return nil
 }
 
+// publicOnlyTransport проверяет адрес в момент соединения: имя, ведущее на внутренний IP, проверка URL не видит.
+// При настроенном HTTP-прокси соединяется он сам, и проверять здесь нечего.
+func publicOnlyTransport() http.RoundTripper {
+	probe := &http.Request{URL: &url.URL{Scheme: "https", Host: "coverartarchive.org"}}
+	if proxy, err := http.ProxyFromEnvironment(probe); err != nil || proxy != nil {
+		return http.DefaultTransport
+	}
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second,
+		Control: func(_, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return err
+			}
+			if ip := net.ParseIP(host); ip == nil || isDisallowedCoverIP(ip) {
+				return fmt.Errorf("запрещен запрос обложки к локальному или частному IP: %s", host)
+			}
+			return nil
+		}}).DialContext
+	return t
+}
+
+var carrierNAT = net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
+
 func isDisallowedCoverIP(ip net.IP) bool {
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+	return carrierNAT.Contains(ip) || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
 		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()
 }
 

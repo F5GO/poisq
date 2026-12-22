@@ -100,6 +100,8 @@ func (s *AdminServer) handlePublicAccess(w http.ResponseWriter, r *http.Request)
 	switch r.Method {
 	case http.MethodGet:
 	case http.MethodPost:
+		s.settingsMu.Lock()
+		defer s.settingsMu.Unlock()
 		var upd publicAccessUpdate
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&upd); err != nil {
 			writeJSONError(w, http.StatusBadRequest, "invalid request body")

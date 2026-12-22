@@ -314,10 +314,12 @@ func extractCoverViaFFmpeg(audioPath string) ([]byte, string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-i", audioPath, "-an", "-vcodec", "mjpeg", "-vframes", "1", "-f", "image2pipe", "-")
-	out, err := cmd.Output()
-	if err == nil && len(out) > 64 {
-		return out, "image/jpeg"
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+		"-max_pixels", "100000000", "-i", audioPath, "-an", "-vcodec", "mjpeg", "-vframes", "1", "-f", "image2pipe", "-")
+	out := &limitedBuffer{limit: maxCoverDownloadBytes}
+	cmd.Stdout = out
+	if err := cmd.Run(); err == nil && !out.overflow && out.buf.Len() > 64 {
+		return out.Bytes(), "image/jpeg"
 	}
 	return nil, ""
 }

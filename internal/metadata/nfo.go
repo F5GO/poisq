@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -247,19 +246,7 @@ func readNFO(path, root string, target any) (time.Time, error) {
 }
 
 func readBoundedFile(path string, limit int64) ([]byte, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	content, err := io.ReadAll(io.LimitReader(file, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(content)) > limit {
-		return nil, fmt.Errorf("file exceeds %d bytes", limit)
-	}
-	return content, nil
+	return security.ReadSidecar(path, limit)
 }
 
 func nfoCandidate(current musicmeta.Document, album *AlbumNFO, artist *ArtistNFO, updatedAt time.Time) (musicmeta.Document, error) {

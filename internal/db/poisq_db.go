@@ -23,6 +23,11 @@ func OpenPoisqDatabase(dbPath string) (*sql.DB, error) {
 		}
 	}
 
+	// Новая база доступна только владельцу; права существующей не меняем.
+	if f, err := os.OpenFile(dbPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600); err == nil {
+		_ = f.Close()
+	}
+
 	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(ON)", dbPath)
 	sqliteDB, err := sql.Open("sqlite", dsn)
 	if err != nil {

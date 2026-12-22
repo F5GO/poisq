@@ -100,5 +100,34 @@ func (c *LyricsCleaner) BuildConsensus(ctx context.Context, artist, title string
 		return nil, err
 	}
 
-	return ParseConsensusOutput(respJSON)
+	out, err := ParseConsensusOutput(respJSON)
+	if err != nil {
+		return nil, err
+	}
+	if !groundedInCandidates(out.CleanedLyrics, candidates) {
+		return nil, fmt.Errorf("ИИ вернул текст, которого нет у источников")
+	}
+	return out, nil
+}
+
+// groundedInCandidates проверяет, что ИИ только почистил текст: большинство его слов есть у источников. Тексты
+// источников правит кто угодно, и указания внутри них не должны превращаться в «проверенный» посторонний текст.
+func groundedInCandidates(text string, candidates []lyrics.TournamentCandidate) bool {
+	known := map[string]bool{}
+	for i, cand := range candidates {
+		if i >= 3 {
+			break
+		}
+		for _, w := range tokenizeLineForAlign(lyrics.StripLRCTimestamps(cand.Lyrics.SyncedLyrics + "\n" + cand.Lyrics.PlainLyrics)) {
+			known[w] = true
+		}
+	}
+	words := tokenizeLineForAlign(lyrics.StripLRCTimestamps(text))
+	found := 0
+	for _, w := range words {
+		if known[w] {
+			found++
+		}
+	}
+	return len(words) > 0 && found*10 >= len(words)*6
 }

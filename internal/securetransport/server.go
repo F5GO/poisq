@@ -33,6 +33,33 @@ const (
 // bodyReadTimeout — сколько ждём тело запроса: иначе медленная отправка держит соединение бесконечно.
 const bodyReadTimeout = 15 * time.Second
 
+// writeStall — сколько ждём, пока клиент примет очередную порцию ответа: иначе он держал бы память и место вечно.
+const writeStall = 60 * time.Second
+
+// stallWriter продлевает срок записи на каждую порцию: длительность ответа не ограничена, простой — ограничен.
+type stallWriter struct {
+	http.ResponseWriter
+	rc *http.ResponseController
+}
+
+func newStallWriter(w http.ResponseWriter) stallWriter {
+	return stallWriter{w, http.NewResponseController(w)}
+}
+
+func (s stallWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+
+func (s stallWriter) Write(p []byte) (int, error) {
+	_ = s.rc.SetWriteDeadline(time.Now().Add(writeStall))
+	return s.ResponseWriter.Write(p)
+}
+
+func (s stallWriter) done() {
+	if f, ok := s.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+	_ = s.rc.SetWriteDeadline(time.Time{}) // соединение используется повторно
+}
+
 // Session — подтверждённая handshake сессия канала.
 type Session struct {
 	id      [16]byte
@@ -84,11 +111,13 @@ type Server struct {
 
 	mu       sync.Mutex
 	sessions map[[16]byte]*Session
+	swept    time.Time // последняя чистка истёкших сессий
 
 	bodyTimeout time.Duration
 
 	blobMu     sync.Mutex
 	blobActive map[string]int // открытые выдачи файлов по устройству
+	blobTotal  int
 }
 
 // NewServer создаёт обработчик протокола. clientIP возвращает адрес клиента для ограничения частоты handshake;
@@ -201,10 +230,7 @@ func (s *Server) hello(w http.ResponseWriter, r *http.Request, keys *KeyStore, g
 		return
 	}
 	sess.c2s, sess.s2c = result.initiatorToResponder, result.responderToInitiator
-	if !s.addSession(sess, now) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-		return
-	}
+	s.addSession(sess, now)
 	writeBinary(w, http.StatusOK, message2)
 }
 
@@ -247,18 +273,29 @@ func (s *Server) call(w http.ResponseWriter, r *http.Request) {
 	if f, ok := w.(http.Flusher); ok {
 		flush = f.Flush
 	}
-	rw := newRecordWriter(w, flush, deriveKey(sess.s2c, responseLabel, counter), header)
+	out := newStallWriter(w)
+	defer out.done()
+	rw := newRecordWriter(out, flush, deriveKey(sess.s2c, responseLabel, counter), header)
 	if err := s.dispatch(r.Context(), sess, request, rw); err != nil {
 		return
 	}
 	_ = rw.Close()
 }
 
-// addSession добавляет сессию до входа. Когда места заняты, вытесняется самая старая сессия адреса, у которого их
-// больше всех, — но только если их больше, чем у пришедшего: один адрес не выбивает чужие сессии.
-func (s *Server) addSession(sess *Session, now time.Time) bool {
+// addSession добавляет сессию до входа. Когда места заняты, вытесняется самая старая сессия адресов, у которых их
+// больше всех; адрес, который сам среди них, вытесняет свою. Новому адресу не отказываем никогда: иначе вход закрыли
+// бы гости с тысячи адресов, по одному с каждого.
+func (s *Server) addSession(sess *Session, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if now.Sub(s.swept) > time.Minute || now.Before(s.swept) { // в истёкших сессиях остаются пароли
+		s.swept = now
+		for id, existing := range s.sessions {
+			if !now.Before(existing.expires) {
+				delete(s.sessions, id)
+			}
+		}
+	}
 	guests := 0
 	for _, existing := range s.sessions {
 		if existing.device() == "" {
@@ -275,22 +312,19 @@ func (s *Server) addSession(sess *Session, now time.Time) bool {
 				perIP[existing.ip]++
 			}
 		}
-		guests, top := 0, ""
-		for ip, n := range perIP {
+		guests, top := 0, 0
+		for _, n := range perIP {
 			guests += n
-			if n > perIP[top] || top == "" {
-				top = ip
-			}
+			top = max(top, n)
 		}
 		if guests >= MaxPreAuthSessions {
-			if perIP[top] <= perIP[sess.ip]+1 {
-				return false
-			}
-			s.evictOldest(func(x *Session) bool { return x.device() == "" && x.ip == top })
+			own := perIP[sess.ip] == top
+			s.evictOldest(func(x *Session) bool {
+				return x.device() == "" && (own && x.ip == sess.ip || !own && perIP[x.ip] == top)
+			})
 		}
 	}
 	s.sessions[sess.id] = sess
-	return true
 }
 
 // evictOldest удаляет самую старую из подходящих сессий. Вызывается под s.mu.

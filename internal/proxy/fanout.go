@@ -100,15 +100,16 @@ func (f *FanoutManager) ExecuteMultiFanout(w http.ResponseWriter, req *http.Requ
 	format := strings.ToLower(origQuery.Get("f"))
 	normPath := strings.ToLower(req.URL.Path)
 
-	cacheKey := fmt.Sprintf("%s|%s|%s|%s|%s|%d|%d|%d|%s|%s|%s|%s|%s|%v|%s",
+	// Хеш, а не сама строка: параметры клиента любой длины не должны оседать в памяти ключами кеша.
+	cacheKey := fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%s|%s|%s|%s|%s|%d|%d|%d|%s|%s|%s|%s|%s|%v|%s",
 		req.Method, normPath, strings.Join(queries, "##"), format, authKey(req),
-		artistCount, albumCount, songCount, artistOffset, albumOffset, songOffset, musicFolderID, callback, decorateTitles, rawQuery)
+		artistCount, albumCount, songCount, artistOffset, albumOffset, songOffset, musicFolderID, callback, decorateTitles, rawQuery)))
 
 	// 1. Проверяем кэш в оперативной памяти (ответ за <0.05ms)
 	if f.cache != nil {
 		if cachedBody, cachedHdr, cachedCode, ok := f.cache.Get(cacheKey); ok {
 			isJSON := strings.Contains(strings.ToLower(cachedHdr.Get("Content-Type")), "json")
-			logSearch(req, "[CACHE-HIT] queries=%v (%d bytes) [0.05ms]", queries, len(cachedBody))
+			logSearch(req, "[CACHE-HIT] queries=%q (%d bytes) [0.05ms]", queries, len(cachedBody))
 			f.writeResponse(w, req, cachedBody, cachedCode, cachedHdr, isJSON)
 			return
 		}
@@ -187,7 +188,7 @@ func (f *FanoutManager) ExecuteMultiFanout(w http.ResponseWriter, req *http.Requ
 		}
 		shouldCache = true
 
-		logSearch(req, "[MULTI-FANOUT] queries=%v -> merged=%d bytes (isJSON=%v, code=%d)",
+		logSearch(req, "[MULTI-FANOUT] queries=%q -> merged=%d bytes (isJSON=%v, code=%d)",
 			queries, len(merged), isJSON, firstValidCode)
 
 		return merged, firstValidHeader, http.StatusOK, isJSON, nil

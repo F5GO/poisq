@@ -363,6 +363,7 @@ func (w *AtomicTagWriter) WriteTagsAtomically(ctx context.Context, audioFilePath
 		"-hide_banner",
 		"-loglevel", "error",
 		"-y",
+		"-protocol_whitelist", "file",
 		"-i", safeTarget,
 		"-map", "0",
 		"-c", "copy",

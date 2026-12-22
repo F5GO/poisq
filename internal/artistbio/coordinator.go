@@ -28,6 +28,7 @@ type Coordinator struct {
 	retryDelay    time.Duration
 	limitPoll     time.Duration
 	aiLimit       func() (time.Time, bool)
+	dailyLimit    int // сколько биографий в сутки можно заказать без Studio; <0 — без предела
 
 	mu      sync.Mutex
 	waiters map[string]chan struct{}
@@ -39,7 +40,7 @@ func NewCoordinator(store *Store, openNavDB func() (*sql.DB, error), pipeline ar
 	}
 	coordinator := &Coordinator{
 		store: store, openNavDB: openNavDB, pipeline: pipeline,
-		queue: make(chan db.LibraryArtist, defaultBiographyQueueSize), jobTimeout: 150 * time.Second,
+		queue: make(chan db.LibraryArtist, defaultBiographyQueueSize), jobTimeout: 150 * time.Second, dailyLimit: -1,
 		startInterval: 20 * time.Second, maxJobRetries: 2, retryDelay: 15 * time.Second, limitPoll: 15 * time.Second,
 		waiters: make(map[string]chan struct{}),
 	}
@@ -75,6 +76,14 @@ func (c *Coordinator) Request(ctx context.Context, artistID string, force bool) 
 		return existing, state, nil
 	}
 	c.mu.Unlock()
+	if !force && c.dailyLimit >= 0 {
+		if n, err := c.store.JobsRequestedSince(ctx, time.Now().Add(-24*time.Hour)); err != nil || n >= c.dailyLimit {
+			done := make(chan struct{})
+			close(done)
+			state, _, _ := c.store.JobState(ctx, artist.ID)
+			return done, state, err
+		}
+	}
 	state, admitted, err := c.store.QueueJob(ctx, artist.ID, artist.Name, force, time.Now())
 	if err != nil {
 		return nil, JobState{}, err
@@ -136,6 +145,10 @@ func (c *Coordinator) finish(artistID string) {
 
 // SetAILimit подключает источник сведений о лимите ИИ: пока он исчерпан, биографии ждут, а не завершаются ошибкой.
 func (c *Coordinator) SetAILimit(limit func() (until time.Time, limited bool)) { c.aiLimit = limit }
+
+// SetDailyLimit ограничивает биографии, заказанные просмотром артиста: их видит любой слушатель, а ключи ИИ платные.
+// Ноль выключает такой заказ, из Studio биографии создаются без предела.
+func (c *Coordinator) SetDailyLimit(n int) { c.dailyLimit = n }
 
 // maxLimitedRuns ограничивает повторы артиста, если лимит исчерпывается на каждом из них.
 const maxLimitedRuns = 10

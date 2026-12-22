@@ -11,7 +11,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -23,6 +22,7 @@ import (
 	"github.com/F5GO/poisq/internal/keypool"
 	"github.com/F5GO/poisq/internal/logger"
 	"github.com/F5GO/poisq/internal/lyrics"
+	"github.com/F5GO/poisq/internal/security"
 )
 
 // FolderLockConsensus содержит вычисленный эталон альбома для папки по правилу «Folder-as-Album Lock».
@@ -315,7 +315,7 @@ func (s *LibraryScanner) SyncFromNavidromeDB(navDB *sql.DB) (int, error) {
 		lyrContent := ""
 		lrcSynced := false
 
-		if lrcBytes, err := os.ReadFile(lrcPath); err == nil && len(lrcBytes) > 0 {
+		if lrcBytes, err := security.ReadSidecar(lrcPath, 1<<20); err == nil && len(lrcBytes) > 0 {
 			raw := string(lrcBytes)
 			lyrContent = lyrics.StripStudioMarker(raw)
 			if len(lyrics.ParseLRC(lyrContent)) > 0 {

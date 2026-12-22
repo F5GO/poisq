@@ -89,7 +89,7 @@ func (p *FFProbeAudioProber) Probe(ctx context.Context, path, trackID string) (L
 	probeCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(probeCtx, p.executable,
-		"-v", "error", "-show_format", "-show_streams", "-of", "json", path)
+		"-v", "error", "-protocol_whitelist", "file", "-show_format", "-show_streams", "-of", "json", path)
 	cmd.WaitDelay = ffprobeWaitDelay
 	stdout := &limitedBuffer{limit: ffprobeOutputMax}
 	stderr := &limitedBuffer{limit: ffprobeStderrMax}

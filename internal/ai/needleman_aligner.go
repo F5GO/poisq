@@ -25,6 +25,9 @@ type refTokenPos struct {
 	wordInLin int
 }
 
+// maxAlignCells ограничивает матрицу выравнивания (~5 байт на клетку): 6000 × 6000 слов с запасом хватает песне.
+const maxAlignCells = 36_000_000
+
 // PreAlignReferenceWithWords выполняет глобальное выравнивание последовательностей Нидлмана — Вунша
 // между всеми словами эталонного текста песни и всеми откалиброванными словами Whisper.
 // Возвращает готовый синхронизированный LRC-текст с математически выверенными таймкодами [mm:ss.xx].
@@ -51,7 +54,11 @@ func PreAlignReferenceWithWords(referencePlain string, data *AcousticTimelineDat
 		lineTokensList = append(lineTokensList, toks)
 	}
 
-	if len(cleanLines) == 0 {
+	refWords := 0
+	for _, toks := range lineTokensList {
+		refWords += len(toks)
+	}
+	if len(cleanLines) == 0 || refWords*len(data.Words) > maxAlignCells {
 		return ""
 	}
 
@@ -106,7 +113,7 @@ func computeGlobalDPLineTimestampsDetailed(lineTokensList [][]string, data *Acou
 
 	P := len(refTokens)
 	Q := len(wList)
-	if P == 0 || Q == 0 {
+	if P == 0 || Q == 0 || P*Q > maxAlignCells {
 		return lineTimes, lineMatched
 	}
 

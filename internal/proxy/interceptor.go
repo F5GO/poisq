@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -31,6 +32,9 @@ type Interceptor struct {
 	reverseProxy *httputil.ReverseProxy
 	// verify подтверждает данные входа у Navidrome до умного поиска. nil — только проверка наличия полей (тесты).
 	verify func(ctx context.Context, params url.Values) bool
+	// verifyNative подтверждает токен веб-интерфейса (X-ND-Authorization) перед умным поиском в /api.
+	verifyNative func(req *http.Request) bool
+	slots        chan struct{} // одновременных разборов запроса: каждый перебирает словарь
 }
 
 // NewInterceptor создает новый перехватчик запросов.
@@ -39,7 +43,19 @@ func NewInterceptor(engine *search.Engine, fanoutMgr *FanoutManager, reverseProx
 		engine:       engine,
 		fanoutMgr:    fanoutMgr,
 		reverseProxy: reverseProxy,
+		slots:        make(chan struct{}, max(2, runtime.GOMAXPROCS(0)/2)),
 	}
+}
+
+// process разбирает запрос движком, не занимая поиском все ядра. false — клиент ушёл, не дождавшись очереди.
+func (it *Interceptor) process(ctx context.Context, query string) (search.SearchResult, bool) {
+	select {
+	case it.slots <- struct{}{}:
+	case <-ctx.Done():
+		return search.SearchResult{}, false
+	}
+	defer func() { <-it.slots }()
+	return it.engine.ProcessQuery(query), true
 }
 
 // ServeHTTP анализирует путь запроса и при необходимости выполняет умную обработку.
@@ -183,7 +199,10 @@ func (it *Interceptor) handleSubsonicSearch(w http.ResponseWriter, req *http.Req
 
 	clientIP := ExtractClientIP(req)
 
-	res := it.engine.ProcessQuery(rawQuery)
+	res, ok := it.process(req.Context(), rawQuery)
+	if !ok {
+		return
+	}
 	elapsedMs := float64(time.Since(start).Microseconds()) / 1000.0
 	logSearch(req, "[REWRITE] [%s] %s=%q -> %q [%.2fms] (Agent: %q, IP: %s, Path: %s)",
 		req.Method, paramName, rawQuery, res.RewrittenQuery, elapsedMs, req.UserAgent(), clientIP, req.URL.Path)
@@ -264,8 +283,10 @@ func (it *Interceptor) handleNativeSearch(w http.ResponseWriter, req *http.Reque
 	}
 
 	// Веб-интерфейс Navidrome всегда шлёт свой токен; без него умный поиск не запускаем.
-	authorized := req.Header.Get("X-ND-Authorization") != "" || isLANIngress(req)
-	if targetParam == "" || !authorized || !smartQuery(filterVal) || !smartQuery(q.Get(targetParam)) {
+	// Токен подтверждает Navidrome: иначе хватило бы любого заголовка. verifyNative nil — только в тестах.
+	hasToken := req.Header.Get("X-ND-Authorization") != ""
+	if targetParam == "" || (!hasToken && !isLANIngress(req)) || !smartQuery(filterVal) || !smartQuery(q.Get(targetParam)) ||
+		(!isLANIngress(req) && it.verifyNative != nil && !it.verifyNative(req)) {
 		it.reverseProxy.ServeHTTP(w, req)
 		return
 	}
@@ -277,7 +298,10 @@ func (it *Interceptor) handleNativeSearch(w http.ResponseWriter, req *http.Reque
 	if !isFilterJSON {
 		val = q.Get(targetParam)
 	}
-	res := it.engine.ProcessQuery(val)
+	res, ok := it.process(req.Context(), val)
+	if !ok {
+		return
+	}
 	elapsedMs := float64(time.Since(start).Microseconds()) / 1000.0
 	log.Printf("[REWRITE-NATIVE] [%s] %s=%q -> %q [%.2fms] (Agent: %q, IP: %s, Path: %s)",
 		req.Method, targetParam, val, res.RewrittenQuery, elapsedMs, req.UserAgent(), clientIP, req.URL.Path)

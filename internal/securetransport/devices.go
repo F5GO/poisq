@@ -298,6 +298,39 @@ func (s *DeviceStore) RevokeUser(ctx context.Context, username string) ([]string
 	return s.revokeWhere(ctx, "username = ? COLLATE NOCASE", username)
 }
 
+// RevokeStale удаляет устройства аккаунта с этим паролем (Navidrome его отверг) и возвращает их ID.
+func (s *DeviceStore) RevokeStale(ctx context.Context, username, password string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id, password_enc FROM secure_devices WHERE username = ? COLLATE NOCASE", username)
+	if err != nil {
+		return nil, err
+	}
+	stale := map[string]string{}
+	for rows.Next() {
+		var id, enc string
+		if err := rows.Scan(&id, &enc); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		// Нечитаемая запись всё равно не позволит войти: её тоже удаляем.
+		if saved, err := s.cipher.Decrypt(enc); err != nil || saved == password {
+			stale[id] = enc
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var ids []string
+	for id, enc := range stale {
+		removed, err := s.revokeWhere(ctx, "id = ? AND password_enc = ?", id, enc)
+		if err != nil {
+			return ids, err
+		}
+		ids = append(ids, removed...)
+	}
+	return ids, nil
+}
+
 // RevokeAll удаляет все устройства и возвращает их ID.
 func (s *DeviceStore) RevokeAll(ctx context.Context) ([]string, error) {
 	return s.revokeWhere(ctx, "1 = 1")

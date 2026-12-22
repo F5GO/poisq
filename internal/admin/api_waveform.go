@@ -80,18 +80,30 @@ func computePeaks(r io.Reader, perPeak int) (mins, maxs []int8, err error) {
 	return mins, maxs, nil
 }
 
+var waveformSlots = make(chan struct{}, 2)
+
+// headWriter хранит начало вывода: испорченный файл может заставить ffmpeg писать ошибки без конца.
+type headWriter struct{ strings.Builder }
+
+func (h *headWriter) Write(p []byte) (int, error) {
+	if room := 4<<10 - h.Len(); room > 0 {
+		_, _ = h.Builder.Write(p[:min(room, len(p))])
+	}
+	return len(p), nil
+}
+
 // buildWaveform запускает ffmpeg и считает пики аудиофайла.
 func buildWaveform(ctx context.Context, audioPath string) (*waveformPayload, error) {
 	ctx, cancel := context.WithTimeout(ctx, waveformTimeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-i", audioPath,
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", audioPath,
 		"-vn", "-ac", "1", "-ar", fmt.Sprint(waveformSampleRate), "-f", "s16le", "-")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
 	}
-	var stderr strings.Builder
+	var stderr headWriter
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("запуск ffmpeg: %w", err)
@@ -166,6 +178,12 @@ func (s *AdminServer) handleTrackWaveform(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	select { // каждая волна — отдельный ffmpeg на весь трек
+	case waveformSlots <- struct{}{}:
+		defer func() { <-waveformSlots }()
+	case <-r.Context().Done():
+		return
+	}
 	started := time.Now()
 	wf, err := buildWaveform(r.Context(), found)
 	if err != nil {
