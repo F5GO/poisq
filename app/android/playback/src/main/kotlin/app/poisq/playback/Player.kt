@@ -588,7 +588,6 @@ class Player(
         state = PlayerState.Active
         if (first.starred != null) favoriteIds = favoriteIds + first.id
         bridge?.update()
-        bridge?.loadArtwork(first)
     }
 
     /** Место уходит вместе с командой запуска: песня сразу играет с него, без старта с нуля (и телефон, и колонка). */
@@ -727,7 +726,6 @@ class Player(
             isPlaying = true
             if (first.starred != null) favoriteIds = favoriteIds + first.id
             bridge?.update()
-            bridge?.loadArtwork(first)
         }
     }
 
@@ -837,7 +835,6 @@ class Player(
         if (continuation != null && queue.size <= REFILL_THRESHOLD) scope.launch { refillContinuation() }
         else if (autoplay && !endless && queue.size <= REFILL_THRESHOLD) scope.launch { refillMix() }
         bridge?.update()
-        bridge?.loadArtwork(song)
     }
 
     private fun engineStateChanged(s: EngineState) {

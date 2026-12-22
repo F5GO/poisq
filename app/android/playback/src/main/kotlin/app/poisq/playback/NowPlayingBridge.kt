@@ -1,5 +1,6 @@
 package app.poisq.playback
 
+import android.net.Uri
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -11,9 +12,6 @@ import androidx.media3.common.util.UnstableApi
 import app.poisq.core.Song
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 /**
  * Связывает Player с системой: шторка, экран блокировки, гарнитура, Android Auto (на iOS — MPNowPlayingInfoCenter).
@@ -21,9 +19,9 @@ import kotlinx.coroutines.launch
  * поэтому работает одинаково и для телефона, и для колонки.
  */
 @OptIn(UnstableApi::class)
-class NowPlayingBridge(private val player: Player, private val scope: CoroutineScope) : SimpleBasePlayer(Looper.getMainLooper()) {
-    /** Обложка для шторки и экрана блокировки — байтами: в ссылке на неё была бы подпись пользователя. */
-    var artworkProvider: (suspend (Song) -> ByteArray?)? = null
+class NowPlayingBridge(private val player: Player) : SimpleBasePlayer(Looper.getMainLooper()) {
+    /** Локальная ссылка на обложку для шторки, экрана блокировки и машины: подписи пользователя в ней нет. */
+    var artworkUri: ((Song) -> Uri?)? = null
 
     /** Музыка сейчас начнётся: приложение поднимает сервис воспроизведения. */
     var onActivate: (() -> Unit)? = null
@@ -36,23 +34,8 @@ class NowPlayingBridge(private val player: Player, private val scope: CoroutineS
     /** Android Auto и голос просят включить трек по его метке в каталоге или по запросу. */
     var onPlayRequest: ((List<MediaItem>, Int) -> Unit)? = null
 
-    private var artworkTask: Job? = null
-    private var artwork: Pair<String, ByteArray>? = null
-
     fun activateSession() { onActivate?.invoke() }
     fun update() = invalidateState()
-
-    fun loadArtwork(song: Song) {
-        if (artwork?.first == song.id) return
-        artworkTask?.cancel()
-        val provider = artworkProvider ?: return
-        artworkTask = scope.launch {
-            val image = provider(song) ?: return@launch
-            if (player.current?.id != song.id) return@launch
-            artwork = song.id to image
-            update()
-        }
-    }
 
     override fun getState(): State {
         val commands = androidx.media3.common.Player.Commands.Builder().addAll(
@@ -99,10 +82,10 @@ class NowPlayingBridge(private val player: Player, private val scope: CoroutineS
             .setTitle(live ?: song.title)
             .setArtist(if (live != null) song.title else song.artist)
             .setAlbumTitle(song.album)
+            .setArtworkUri(artworkUri?.invoke(song))
             .setIsPlayable(true)
             .setIsBrowsable(false)
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-        if (current) artwork?.takeIf { it.first == song.id }?.let { metadata.setArtworkData(it.second, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
         val seconds = if (radio) 0.0 else if (current) player.duration else (song.duration ?: 0).toDouble()
         return MediaItemData.Builder(uid)
             .setMediaItem(MediaItem.Builder().setMediaId(song.id).setMediaMetadata(metadata.build()).build())

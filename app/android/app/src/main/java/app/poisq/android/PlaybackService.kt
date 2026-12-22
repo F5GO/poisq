@@ -4,8 +4,14 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -30,27 +36,31 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         val model = AppModel.shared
         model.onBridgeChanged = { bridge ->
-            if (bridge == null) stopSession()
-            else {
-                session?.let { it.player = bridge } ?: openSession()
-                bridge.onPlayRequest = library?.let { it::play }
-            }
+            session?.player = bridge ?: SignedOutPlayer()
+            bridge?.onPlayRequest = library?.let { it::play }
         }
         openSession()
     }
 
+    /**
+     * Сеанс один на всю жизнь сервиса, даже без входа и при смене сервера — меняется только плеер в нём.
+     * Закрытый сеанс Android Auto заново не открывает и показывает ошибку до переподключения телефона.
+     */
     private fun openSession() {
-        val bridge = AppModel.shared.bridge ?: return
-        if (session != null) return
+        val bridge = AppModel.shared.bridge
         val open = Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_PLAYER)
         val library = AutoLibrary(AppModel.shared, packageManager).also { this.library = it }
-        bridge.onPlayRequest = library::play
-        session = MediaLibrarySession.Builder(this, bridge, library)
+        bridge?.onPlayRequest = library::play
+        session = MediaLibrarySession.Builder(this, bridge ?: SignedOutPlayer(), library)
             .setSessionActivity(PendingIntent.getActivity(this, 1, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setBitmapLoader(LinkOnlyArtwork(DataSourceBitmapLoader.Builder(this).build()))
             .build()
             .also {
                 addSession(it)
-                tracking = AppModel.shared.scope.launch { library.trackPlayer(it) }
+                tracking = AppModel.shared.scope.launch {
+                    launch { library.trackPlayer(it) }
+                    launch { library.trackCatalog(it) }
+                }
             }
     }
 
@@ -60,15 +70,25 @@ class PlaybackService : MediaLibraryService() {
         session = null
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
-        openSession()
-        return session
-    }
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onDestroy() {
         AppModel.shared.onBridgeChanged = null
         stopSession()
         super.onDestroy()
+    }
+
+    /** Плеер без музыки и команд: пока нет входа на сервер, система и машина видят пустой сеанс. */
+    private class SignedOutPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
+        override fun getState(): State = State.Builder().build()
+    }
+
+    /**
+     * Обложку отдаём только ссылкой ([CoverProvider]). Рядом со ссылкой Media3 кладёт ужатую картинку, и Android Auto
+     * берёт её — на карточке плеера она размыта. По ссылке обложка чёткая, шторка загружает её так же.
+     */
+    private class LinkOnlyArtwork(loader: BitmapLoader) : BitmapLoader by loader {
+        override fun loadBitmapFromMetadata(metadata: MediaMetadata): ListenableFuture<Bitmap>? = null
     }
 
     companion object {

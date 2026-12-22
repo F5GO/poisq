@@ -106,8 +106,13 @@ fun FullPlayerView(player: Player, cover: Modifier, onClose: () -> Unit, onPull:
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).nestedScroll(connection)) {
             val insets = WindowInsets.safeDrawing.asPaddingValues()
             val inner = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
-            val pageHeight = maxOf(inner - BAR_HEIGHT, 520.dp)         // первый «экран» плеера; ниже по прокрутке идёт очередь
-            val side = minOf(maxWidth - 48.dp, inner - 430.dp, 520.dp).coerceAtLeast(180.dp)
+            // Первый «экран» плеера — до самого низа, вместе с местом под системной полосой: очередь начинается за краем экрана.
+            // Это наименьшая высота: не поместилось (крупный шрифт, маленький экран) — страница растёт, а не наезжает сама на себя.
+            val room = inner - BAR_HEIGHT
+            val pageHeight = room + insets.calculateBottomPadding()
+            // Экран лежит на боку: обложка слева, управление справа — всё видно без прокрутки.
+            val wide = maxWidth > maxHeight * 1.2f
+            val side = (if (wide) minOf(room - 16.dp, maxWidth / 2 - 48.dp, 520.dp) else minOf(maxWidth - 48.dp, inner - 430.dp, 520.dp)).coerceAtLeast(180.dp).coerceAtMost(if (wide) maxWidth / 2 else maxWidth)
             val pagePx = with(androidx.compose.ui.platform.LocalDensity.current) { pageHeight.toPx() }
             val showsMini by remember(pagePx) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > pagePx * 0.55f } }
 
@@ -115,23 +120,25 @@ fun FullPlayerView(player: Player, cover: Modifier, onClose: () -> Unit, onPull:
                 PlayerTopBar(player, onClose, onCast = { showCast = true }, onEqualizer = { showEqualizer = true })
                 LazyColumn(Modifier.weight(1f), list, PaddingValues(bottom = insets.calculateBottomPadding() + 80.dp)) {
                     item(key = "page") {
-                        // Свободное место делится между промежутками поровну, чтобы композиция «дышала».
-                        Column(Modifier.fillMaxWidth().height(pageHeight), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
-                            CoverPager(player, side, cover, lyricsOnCover, lyrics) { lyricsFullScreen = true }
-                            Column(Modifier.widthIn(max = 560.dp).padding(horizontal = 24.dp)) { TitleBlock(player) }
-                            Column(Modifier.widthIn(max = 560.dp).padding(horizontal = 24.dp)) {
-                                if (player.isRadio) LiveIndicator() else {
-                                    PlayerScrubber(player)
-                                    player.current?.let { QualityLine(it, player.source(it)) }
-                                }
-                            }
-                            Box(Modifier.widthIn(max = 560.dp).padding(horizontal = 24.dp)) {
-                                if (player.isRadio) RadioControls(player) else if (player.isSpoken) SpokenControls(player) else PlayerControls(player)
-                            }
+                        val page = Modifier.fillMaxWidth().heightIn(min = pageHeight).padding(bottom = insets.calculateBottomPadding())
+                        val bar = @Composable { vertical: Dp ->
                             BottomBar(
-                                lyricsOnCover, onLyrics = { lyricsOnCover = !lyricsOnCover }, onInfo = { showInfo = true },
+                                lyricsOnCover, vertical, onLyrics = { lyricsOnCover = !lyricsOnCover }, onInfo = { showInfo = true },
                                 onQueue = { scope.launch { list.animateScrollToItem(1) } },
                             )
+                        }
+                        if (wide) Row(page, verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { CoverPager(player, side, cover, lyricsOnCover, lyrics) { lyricsFullScreen = true } }
+                            Column(Modifier.weight(1f).heightIn(min = minOf(room, 440.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+                                // На низком экране строка качества не помещается: она есть в сведениях о треке.
+                                PlayerPanel(player, showsQuality = room >= 280.dp)
+                                bar(0.dp)
+                            }
+                        } else Column(page, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+                            // Свободное место делится между промежутками поровну, чтобы композиция «дышала».
+                            CoverPager(player, side, cover, lyricsOnCover, lyrics) { lyricsFullScreen = true }
+                            PlayerPanel(player)
+                            bar(8.dp)
                         }
                     }
                     queueSections(sections)
@@ -152,6 +159,22 @@ fun FullPlayerView(player: Player, cover: Modifier, onClose: () -> Unit, onPull:
 }
 
 private val BAR_HEIGHT = 64.dp
+
+/** Название, прогресс и кнопки — три отдельные части: промежутки между ними задаёт раскладка. */
+@Composable
+private fun PlayerPanel(player: Player, showsQuality: Boolean = true) {
+    val width = Modifier.widthIn(max = 560.dp).padding(horizontal = 24.dp)
+    Column(width) { TitleBlock(player) }
+    Column(width) {
+        if (player.isRadio) LiveIndicator() else {
+            PlayerScrubber(player)
+            if (showsQuality) player.current?.let { QualityLine(it, player.source(it)) }
+        }
+    }
+    Box(width) {
+        if (player.isRadio) RadioControls(player) else if (player.isSpoken) SpokenControls(player) else PlayerControls(player)
+    }
+}
 
 /** Экран поверх плеера: системный полноэкранный диалог со своим «назад». */
 @Composable
@@ -294,9 +317,10 @@ private fun CoverPager(player: Player, side: Dp, shared: Modifier, lyricsOnCover
     val current = track.current
     val pager = track.state
     BoxWithConstraints(Modifier.fillMaxWidth().height(side)) {
-        val margin = (maxWidth - side) / 2
+        // При повороте и складывании [side] на один проход старше ширины: поле не должно стать отрицательным.
+        val margin = ((maxWidth - side) / 2).coerceAtLeast(0.dp)
         HorizontalPager(
-            pager, Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = margin), pageSize = PageSize.Fixed(side), pageSpacing = 24.dp, beyondViewportPageCount = 1,
+            pager, Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = margin), pageSize = PageSize.Fixed(side), pageSpacing = maxOf(margin, 24.dp), /* соседняя обложка видна только при листании */ beyondViewportPageCount = 1,
             // С текстом на обложке жесты отдаём тексту, трек не листается случайно.
             userScrollEnabled = !lyricsOnCover,
         ) { page ->
@@ -391,8 +415,8 @@ private fun PlayerControls(player: Player) {
 
 /** Нижний ряд: очередь (прокрутка к списку), текст по центру, информация. */
 @Composable
-private fun BottomBar(lyricsOn: Boolean, onLyrics: () -> Unit, onInfo: () -> Unit, onQueue: () -> Unit) = Row(
-    Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
+private fun BottomBar(lyricsOn: Boolean, vertical: Dp, onLyrics: () -> Unit, onInfo: () -> Unit, onQueue: () -> Unit) = Row(
+    Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 32.dp, vertical = vertical), horizontalArrangement = Arrangement.SpaceBetween,
 ) {
     IconButton(onQueue) { Icon(painterResource(R.drawable.ic_queue_music), stringResource(R.string.queue)) }
     IconToggleButton(lyricsOn, { onLyrics() }) { Icon(painterResource(R.drawable.ic_lyrics), stringResource(R.string.lyrics)) }

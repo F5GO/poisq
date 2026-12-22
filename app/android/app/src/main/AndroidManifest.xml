@@ -88,6 +88,12 @@
                 android:resource="@xml/recent_albums_widget" />
         </receiver>
 
+        <!-- Обложки для Android Auto и шторки. Кому их отдавать, проверяет сам CoverProvider. -->
+        <provider
+            android:name=".CoverProvider"
+            android:authorities="${applicationId}.covers"
+            android:exported="true" />
+
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />

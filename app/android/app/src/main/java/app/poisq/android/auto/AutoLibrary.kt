@@ -2,6 +2,7 @@ package app.poisq.android.auto
 
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.os.Process
 import androidx.annotation.OptIn
@@ -22,6 +23,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import app.poisq.android.AppModel
+import app.poisq.android.CoverProvider
 import app.poisq.android.R
 import app.poisq.android.displayArtist
 import app.poisq.android.quietly
@@ -35,14 +37,11 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import com.google.common.util.concurrent.Futures
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 /**
  * Каталог для Android Auto (на iOS — шаблоны CarPlay): вкладки, списки альбомов и песен, голосовой поиск.
@@ -64,6 +63,9 @@ class AutoLibrary(private val model: AppModel, private val packages: PackageMana
     }
     private var searchResults: List<Song> = emptyList()
 
+    /** Разделы, которые открывали: при смене сервера просим перечитать их. */
+    private val openedParents = LinkedHashSet<String>()
+
     // Каталог
 
     override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?):
@@ -78,8 +80,11 @@ class AutoLibrary(private val model: AppModel, private val packages: PackageMana
     override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?):
         ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = future {
         if (parentId == ROOT) return@future LibraryResult.ofItemList(Tab.entries.map(::tab), params)
+        openedParents.remove(parentId)
+        openedParents.add(parentId)
+        if (openedParents.size > 50) openedParents.remove(openedParents.first())
         val client = model.client ?: return@future LibraryResult.ofError(SessionError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED, model.string(R.string.sign_in_on_this_phone)))
-        // Списки ограничены: длинные Android Auto не показывает, а обложки уходят в другой процесс байтами.
+        // Списки ограничены: длинные Android Auto не показывает.
         if (page > 0) return@future LibraryResult.ofItemList(emptyList(), params)
         LibraryResult.ofItemList(children(parentId, client), params)
     }
@@ -96,39 +101,37 @@ class AutoLibrary(private val model: AppModel, private val packages: PackageMana
             Tab.Artists.id -> withCovers(client.artists(library).take(LIMIT), Artist::coverArt) { a, cover ->
                 folder("artist/${a.id}", a.name, a.albumCount?.let { model.string(R.string.x_albums, it) }, MediaMetadata.MEDIA_TYPE_ARTIST, cover)
             }
-            Tab.Favorites.id -> songs(parentId, client.starred(library).songs)
-            "album" -> songs(parentId, client.album(id).second)
-            "playlist" -> songs(parentId, client.playlist(id).second)
+            Tab.Favorites.id -> songs(parentId, client.starred(library).songs, client)
+            "album" -> songs(parentId, client.album(id).second, client)
+            "playlist" -> songs(parentId, client.playlist(id).second, client)
             "artist" -> withCovers(client.artist(id).second.take(LIMIT), Album::coverArt, ::albumItem)
             else -> emptyList()
         }
     }
 
-    private suspend fun songs(parentId: String, list: List<Song>): List<MediaItem> {
+    private fun songs(parentId: String, list: List<Song>, client: SubsonicClient): List<MediaItem> {
+        // Пока список шёл, сервер сменили: чужие песни не запоминаем.
+        if (model.client !== client) throw IOException("Server changed")
         songLists[parentId] = list
         var index = 0
         return withCovers(list.take(LIMIT), Song::coverArt) { s, cover -> songItem(s, "song|${index++}|$parentId", cover) }
     }
 
-    private fun albumItem(a: Album, cover: ByteArray?) = folder("album/${a.id}", a.name, a.artist, MediaMetadata.MEDIA_TYPE_ALBUM, cover)
+    private fun albumItem(a: Album, cover: Uri?) = folder("album/${a.id}", a.name, a.artist, MediaMetadata.MEDIA_TYPE_ALBUM, cover)
 
     private fun tab(t: Tab) = folder(t.id, model.string(t.title), null, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
 
-    private fun folder(id: String, title: String, subtitle: String?, type: Int, cover: ByteArray? = null): MediaItem =
+    private fun folder(id: String, title: String, subtitle: String?, type: Int, cover: Uri? = null): MediaItem =
         MediaItem.Builder().setMediaId(id).setMediaMetadata(MediaMetadata.Builder().setTitle(title).setSubtitle(subtitle).setArtist(subtitle)
-            .setIsBrowsable(true).setIsPlayable(false).setMediaType(type).apply { cover?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) } }.build()).build()
+            .setIsBrowsable(true).setIsPlayable(false).setMediaType(type).setArtworkUri(cover).build()).build()
 
-    private fun songItem(s: Song, id: String, cover: ByteArray?): MediaItem =
+    private fun songItem(s: Song, id: String, cover: Uri?): MediaItem =
         MediaItem.Builder().setMediaId(id).setMediaMetadata(MediaMetadata.Builder().setTitle(s.title).setArtist(s.displayArtist).setAlbumTitle(s.album)
             .setIsBrowsable(false).setIsPlayable(true).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-            .apply { cover?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) } }.build()).build()
+            .setArtworkUri(cover).build()).build()
 
-    /** Обложки первых строк — маленькими байтами: ссылку с подписью пользователя другому процессу не отдаём. */
-    private suspend fun <T> withCovers(list: List<T>, cover: (T) -> String?, item: (T, ByteArray?) -> MediaItem): List<MediaItem> = coroutineScope {
-        val gate = Semaphore(6)
-        val covers = list.take(COVERS).map { t -> async { cover(t)?.let { id -> gate.withPermit { model.coverJpeg(id, 200, quality = 70) } } } }.awaitAll()
-        list.mapIndexed { i, t -> item(t, covers.getOrNull(i)) }
-    }
+    /** Обложки — ссылками: машина загрузит их сама, когда строка появится на экране. */
+    private fun <T> withCovers(list: List<T>, cover: (T) -> String?, item: (T, Uri?) -> MediaItem): List<MediaItem> = list.map { t -> item(t, cover(t)?.let { model.coverUri(it, CoverProvider.ROW) }) }
 
     // Запуск
 
@@ -184,7 +187,8 @@ class AutoLibrary(private val model: AppModel, private val packages: PackageMana
 
     override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?):
         ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = future {
-        LibraryResult.ofItemList(if (page > 0) emptyList() else songs("search", searchResults), params)
+        val client = model.client
+        LibraryResult.ofItemList(if (page > 0 || client == null) emptyList() else songs("search", searchResults, client), params)
     }
 
     // Кнопки «Сейчас играет»: перемешивание, повтор, избранное
@@ -223,6 +227,15 @@ class AutoLibrary(private val model: AppModel, private val packages: PackageMana
         Triple(player?.shuffleOn == true, player?.repeatMode ?: RepeatMode.Off, song != null && !player.isRadio && player.isFavorite(song))
     }.collectLatest { (shuffle, repeat, favorite) -> session.setMediaButtonPreferences(buttons(shuffle, repeat, favorite)) }
 
+    /** Сменили сервер или медиатеку: забываем прежние списки и просим машину перечитать каталог. */
+    suspend fun trackCatalog(session: MediaLibrarySession) = snapshotFlow { model.client to model.selectedLibraryId }.drop(1).collect {
+        songLists.clear()
+        searchResults = emptyList()
+        val parents = listOf(ROOT) + openedParents
+        openedParents.clear()
+        parents.forEach { session.notifyChildrenChanged(it, Int.MAX_VALUE, null) }
+    }
+
     private fun buttons(shuffle: Boolean, repeat: RepeatMode, favorite: Boolean) = listOf(
         CommandButton.Builder(if (favorite) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
             .setSessionCommand(FAVORITE).setDisplayName(model.string(if (favorite) R.string.remove_from_favorites else R.string.add_to_favorites)).build(),
@@ -256,7 +269,6 @@ class AutoLibrary(private val model: AppModel, private val packages: PackageMana
     companion object {
         private const val ROOT = "root"
         private const val LIMIT = 100
-        private const val COVERS = 40
         private val FAVORITE = SessionCommand("app.poisq.FAVORITE", Bundle.EMPTY)
     }
 }

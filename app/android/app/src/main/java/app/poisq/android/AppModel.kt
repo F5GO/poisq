@@ -598,6 +598,7 @@ class AppModel private constructor(private val context: Application) {
         if (!wasActive) return
         player?.stop()
         disconnect()
+        onBridgeChanged?.invoke(null)
         activeId = null
         defaults.edit { remove(ACTIVE_KEY) }
         servers.firstOrNull()?.let { switchServer(it.id) }
@@ -650,12 +651,11 @@ class AppModel private constructor(private val context: Application) {
         castZone = null
         castZones = emptyList()
         bridge = null
-        onBridgeChanged?.invoke(null)
     }
 
     private fun connect(profile: ServerProfile) {
         disconnect()
-        val client = makeClient(profile) ?: return
+        val client = makeClient(profile) ?: run { onBridgeChanged?.invoke(null); return }
         val sid = profile.id
         val pingClient = if (client.channel != null) client else client(profile.url, profile.username, Keystore.load(sid.toString()).orEmpty(), client.headers, short = true)
         pins.load(sid)
@@ -713,9 +713,9 @@ class AppModel private constructor(private val context: Application) {
             if (this.player?.isPlaying == true) castConfirmation.touch()
             scheduleSessionSave()
         }
-        val bridge = NowPlayingBridge(player, scope)
+        val bridge = NowPlayingBridge(player)
         // Тот же размер, что у экрана плеера: второй раз не качается.
-        bridge.artworkProvider = { song -> song.coverArt?.let { coverJpeg(it, 900) } }
+        bridge.artworkUri = { song -> song.coverArt?.let { coverUri(it, CoverProvider.FULL) } }
         bridge.onActivate = { PlaybackService.start(context) }
         bridge.onCastVolume = ::setCastVolume
         player.bridge = bridge
@@ -1115,6 +1115,9 @@ class AppModel private constructor(private val context: Application) {
     }
 
     suspend fun coverImage(id: String, pixels: Int): Bitmap? = coverImageResult(id, pixels).image
+
+    /** Локальная ссылка на обложку для системы и машины. */
+    fun coverUri(id: String, pixels: Int): Uri? = activeId?.let { CoverProvider.uri(context, it, id, pixels) }
 
     /** Байты картинки для системы. */
     suspend fun coverJpeg(id: String, pixels: Int, quality: Int = 85): ByteArray? {
