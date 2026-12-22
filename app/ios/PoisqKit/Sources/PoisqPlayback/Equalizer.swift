@@ -107,7 +107,8 @@ public struct EQPreset: Identifiable, Codable, Hashable, Sendable {
             let tokens = line.split(separator: " ").map(String.init)
             func value(after key: String) -> Float? {
                 guard let i = tokens.firstIndex(of: key), i + 1 < tokens.count else { return nil }
-                return Float(tokens[i + 1])
+                // «nan» и «inf» испортили бы пресет: такие числа не сохраняются в настройках.
+                return Float(tokens[i + 1]).flatMap { $0.isFinite ? $0 : nil }
             }
             let kind: EQBand.Kind
             if tokens.contains("PK") { kind = .peak }

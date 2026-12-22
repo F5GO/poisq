@@ -17,6 +17,7 @@ struct PodcastsView: View {
     @State private var adding = false
     @State private var newURL = ""
     @State private var failed = false
+    @State private var loadFailed = false
     @State private var pendingDelete: PodcastChannel?
 
     var body: some View {
@@ -41,6 +42,7 @@ struct PodcastsView: View {
         .listStyle(.plain)
         .overlay {
             if !loaded { ProgressView() }
+            else if loadFailed && channels.isEmpty { LoadFailedView { loaded = false; Task { await load() } } }
             else if channels.isEmpty {
                 ContentUnavailableView {
                     Label("No Podcasts", systemImage: "mic")
@@ -75,11 +77,12 @@ struct PodcastsView: View {
         .navigationDestination(for: EpisodeRoute.self) { EpisodeView(route: $0) }
         .navigationDestination(for: PodcastSection.self) { _ in NewestEpisodesView() }
         .refreshable { await load() }
-        .task(id: model.contentKey) { await load() }
+        .task(id: model.contentKey) { channels = []; loaded = false; await load() }
     }
 
     private func load() async {
-        channels = (try? await model.client?.podcasts()) ?? channels
+        do { channels = try await model.client?.podcasts() ?? []; loadFailed = false }
+        catch { if Task.isCancelled { return }; loadFailed = true }
         loaded = true
     }
 
@@ -135,6 +138,7 @@ struct NewestEpisodesView: View {
     @Environment(AppModel.self) private var model
     @State private var episodes: [PodcastEpisode] = []
     @State private var loaded = false
+    @State private var failed = false
 
     var body: some View {
         List(episodes) { e in
@@ -145,10 +149,17 @@ struct NewestEpisodesView: View {
         .listStyle(.plain)
         .overlay {
             if !loaded { ProgressView() }
+            else if failed && episodes.isEmpty { LoadFailedView { loaded = false; Task { await load() } } }
             else if episodes.isEmpty { ContentUnavailableView("No New Episodes", systemImage: "sparkles") }
         }
         .navigationTitle("New Episodes")
         .navigationBarTitleDisplayMode(.inline)
-        .task { episodes = (try? await model.client?.newestPodcasts()) ?? []; loaded = true }
+        .task { await load() }
+    }
+
+    private func load() async {
+        do { episodes = try await model.client?.newestPodcasts() ?? []; failed = false }
+        catch { if Task.isCancelled { return }; failed = true }
+        loaded = true
     }
 }

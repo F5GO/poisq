@@ -613,6 +613,7 @@ public final class Player {
     public func cycleRepeat() {
         repeatMode = switch repeatMode { case .off: .all; case .all: .one; case .one: .off }
         applyRepeat()
+        extendForRepeat()                                      // повтор могли включить уже на последнем треке
     }
 
     public func toggleFavorite(_ song: Song) async {
@@ -706,6 +707,14 @@ public final class Player {
         engine.enqueue(try playbackURL(for: song))
     }
 
+    /// Забывает ссылку трека, ушедшего из очереди. Если та же песня ещё стоит дальше (следующий круг повтора),
+    /// ссылка у неё та же самая: без записи о ней старт этой копии остался бы незамеченным, и повтор обрывался.
+    private func forget(_ song: Song) {
+        guard !queue.contains(where: { $0.id == song.id }) else { return }
+        if let url = queuedURL.removeValue(forKey: song.id) { urlToSong[url] = nil }
+        enqueuedIDs.remove(song.id)
+    }
+
     /// Заменяет всё, что после текущего трека.
     private func replaceUpcoming(with songs: [Song]) {
         if restoredPosition != nil {                          // восстановленная сессия: движок ещё не запущен
@@ -713,9 +722,11 @@ public final class Player {
             return
         }
         for song in queue.dropFirst() {
-            if let url = queuedURL[song.id] { engine.dequeue(url); urlToSong[url] = nil; queuedURL[song.id] = nil }
-            enqueuedIDs.remove(song.id)
+            if let url = queuedURL[song.id] { engine.dequeue(url) }
         }
+        let dropped = queue.dropFirst()
+        queue = Array(queue.prefix(1))
+        for song in dropped { forget(song) }
         queue = current.map { [$0] } ?? []
         autoIDs.formIntersection(songs.map(\.id))
         for s in songs { try? enqueue(s) }
@@ -729,8 +740,10 @@ public final class Player {
 
     /// Повтор списка: когда остался последний трек, ставим в очередь следующий круг.
     private func extendForRepeat() {
-        guard repeatMode == .all, !endless, !autoplay, !isRadio, original.count > 1, queue.count <= 1 else { return }
-        let cycle = shuffleOn ? original.shuffled() : original
+        guard repeatMode == .all, !endless, !autoplay, !isRadio, original.count > 1, queue.count <= 1,
+              restoredPosition == nil, let current else { return }
+        var cycle = shuffleOn ? original.shuffled() : original
+        if shuffleOn, cycle[0].id == current.id { cycle.append(cycle.removeFirst()) }     // не один и тот же трек подряд
         for s in cycle { enqueuedIDs.remove(s.id) }
         for s in cycle { try? enqueue(s) }
     }
@@ -744,11 +757,9 @@ public final class Player {
         state = .active
         if song.starred != nil { favoriteIDs.insert(song.id) }
         if let i = queue.firstIndex(of: song), i > 0 {
-            for dropped in queue[..<i] {
-                if let u = queuedURL.removeValue(forKey: dropped.id) { urlToSong[u] = nil }
-                enqueuedIDs.remove(dropped.id)
-            }
+            let dropped = queue[..<i]
             queue.removeFirst(i)
+            for old in dropped { forget(old) }
             streamBuffer = streamBuffer.filter { urlToSong[$0.key] != nil }
         }
         extendForRepeat()

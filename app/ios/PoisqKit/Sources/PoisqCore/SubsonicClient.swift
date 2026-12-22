@@ -92,10 +92,10 @@ public final class SubsonicClient: Sendable {
         guard var c = URLComponents(url: baseURL.appending(path: "rest/\(method)"), resolvingAgainstBaseURL: false)
         else { throw SubsonicError.invalidURL }
         let token = Insecure.MD5.hash(data: Data((password + salt).utf8)).map { String(format: "%02x", $0) }.joined()
-        c.queryItems = [
+        c.setQuery([
             .init(name: "u", value: username), .init(name: "t", value: token), .init(name: "s", value: salt),
             .init(name: "v", value: Self.apiVersion), .init(name: "c", value: Self.clientName), .init(name: "f", value: "json"),
-        ] + extra
+        ] + extra)
         guard let url = c.url else { throw SubsonicError.invalidURL }
         return url
     }
@@ -111,7 +111,7 @@ public final class SubsonicClient: Sendable {
             var c = URLComponents()
             c.scheme = Self.secureStreamScheme
             c.host = "stream"
-            c.queryItems = [URLQueryItem(name: "id", value: song.id)] + (song.suffix.map { [URLQueryItem(name: "suffix", value: $0)] } ?? [])
+            c.setQuery([URLQueryItem(name: "id", value: song.id)] + (song.suffix.map { [URLQueryItem(name: "suffix", value: $0)] } ?? []))
             guard let url = c.url else { throw SubsonicError.invalidURL }
             return url
         }
@@ -223,8 +223,8 @@ public final class SubsonicClient: Sendable {
     /// Признак `poisqSecure` из ответа; пустая строка — сервер ответил без него, nil — ответил не Subsonic.
     private func secureHint(_ origin: URL, named: Bool) async throws -> String? {
         guard var c = URLComponents(url: origin.appending(path: "rest/ping"), resolvingAgainstBaseURL: false) else { throw SubsonicError.invalidURL }
-        c.queryItems = [.init(name: "v", value: Self.apiVersion), .init(name: "c", value: Self.clientName), .init(name: "f", value: "json")]
-            + (named ? [.init(name: "u", value: username)] : [])
+        c.setQuery([.init(name: "v", value: Self.apiVersion), .init(name: "c", value: Self.clientName), .init(name: "f", value: "json")]
+            + (named ? [.init(name: "u", value: username)] : []))
         guard let url = c.url else { throw SubsonicError.invalidURL }
         let (data, response) = try await session.data(for: request(for: url))
         guard (response as? HTTPURLResponse)?.statusCode == 200, let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -600,6 +600,15 @@ public final class SubsonicClient: Sendable {
         guard let json else { return T() }
         let data = try JSONSerialization.data(withJSONObject: json)
         do { return try JSONDecoder().decode(T.self, from: data) } catch { throw SubsonicError.decoding }
+    }
+}
+
+extension URLComponents {
+    /// `queryItems` оставляет `+` и `;` как есть, а сервер читает `+` как пробел и отвергает `;`:
+    /// поиск «C++» или плейлист «Rock; Pop» терялись. Кодируем их сами.
+    mutating func setQuery(_ items: [URLQueryItem]) {
+        queryItems = items
+        percentEncodedQuery = percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B").replacingOccurrences(of: ";", with: "%3B")
     }
 }
 

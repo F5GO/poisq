@@ -227,7 +227,12 @@ final class AppModel {
         Keychain.save(password, account: profile.id.uuidString)
         ServerHeaders.save(headers, for: profile.id)
         saveServers()
-        switchServer(to: profile.id)
+        if profile.id == activeID, player != nil {
+            player?.stop()                             // пароль или заголовки могли смениться: старое соединение их не знает
+            connect(profile)
+        } else {
+            switchServer(to: profile.id)
+        }
     }
 
     /// Обычный профиль не может вести на адрес защищённого: учётные данные ушли бы в обход канала.
@@ -360,6 +365,9 @@ final class AppModel {
     /// Перекодированный поток и радио идут обычным сетевым потоком.
     private func attachMedia(_ engine: AudioStreamingEngine, client: SubsonicClient, serverID sid: UUID) {
         if client.channel != nil { engine.secureMedia = client }
+        // Все адреса профиля, а не только текущий: в очереди могут стоять ссылки, собранные до перехода на запасной.
+        let addresses = servers.first { $0.id == sid }.map { [$0.url] + $0.alternateURLs } ?? [client.baseURL]
+        engine.isServerURL = { url in addresses.contains { ServerURL.sameOrigin(url, $0) } }
         engine.cacheSlot = { [weak self] url in
             guard let self, let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
                   let id = items.first(where: { $0.name == "id" })?.value else { return nil }
@@ -455,9 +463,7 @@ final class AppModel {
         saveServers()
         guard wasActive else { return }
         player?.stop()
-        reachabilityTask?.cancel(); pingClient = nil
-        player = nil; client = nil; libraries = []; capabilities = .baseline
-        castZone = nil; castZones = []
+        disconnect()
         activeID = nil
         defaults.removeObject(forKey: Key.active)
         if let next = servers.first { switchServer(to: next.id) }
@@ -470,20 +476,28 @@ final class AppModel {
         saveServers()
     }
 
+    /// Сервера больше нет или войти на него нечем: плеер прежнего сервера не должен остаться под новым именем.
+    private func disconnect() {
+        reachabilityTask?.cancel(); sessionTickTask?.cancel(); sessionSaveTask?.cancel()
+        pingClient = nil
+        player = nil; client = nil; libraries = []; capabilities = .baseline
+        castZone = nil; castZones = []
+    }
+
     private func connect(_ profile: ServerProfile) {
         let client: SubsonicClient
         let headers: [String: String]
         let pingClient: SubsonicClient
         if let record = profile.secure {
             // Защищённый профиль: всё идёт через канал, пароля на устройстве нет.
-            guard let pairing = record.pairing else { return }
+            guard let pairing = record.pairing else { disconnect(); return }
             let channel = SecureChannel(pairing: pairing, credentials: SecureCredentialKeychain(profileID: profile.id),
                                         certificate: record.certificate, acceptedEpoch: record.acceptedEpoch)
             client = SubsonicClient(channel: channel, username: profile.username)
             headers = [:]
             pingClient = client
         } else {
-            guard let password = Keychain.load(account: profile.id.uuidString) else { return }
+            guard let password = Keychain.load(account: profile.id.uuidString) else { disconnect(); return }
             headers = ServerHeaders.load(profile.id)
             client = SubsonicClient(baseURL: profile.url, username: profile.username, password: password, headers: headers)
             pingClient = SubsonicClient(baseURL: profile.url, username: profile.username, password: password, headers: headers, session: Self.shortSession)
@@ -722,23 +736,32 @@ final class AppModel {
     /// Проверка, отвечает ли сервер. Ошибку сети считаем недоступностью; ответ сервера (даже «ошибка») — доступностью.
     func checkServer() async {
         guard let pingClient else { return }
+        let profileID = activeID
+        // За время запроса сервер могли сменить: ответ прежнего ничего не говорит о новом.
+        var stale: Bool { self.pingClient !== pingClient }
         guard network.isConnected else { setReachable(false); secureVerified = false; return }
         if let channel = pingClient.channel {
             // Был успешный обмен за последнюю минуту — он уже доказал и связь, и шифрование: радио лишний раз не будим.
             if let last = await channel.lastVerified, Date().timeIntervalSince(last) < 55 {
+                guard !stale else { return }
                 secureVerified = true
                 setReachable(true)
                 return
             }
         }
         do {
-            try await pingClient.ping(); setReachable(true)
-            if let channel = pingClient.channel, let id = activeID {
-                secureVerified = await channel.lastVerified != nil
-                await persistSecureState(profileID: id, channel: channel)
+            try await pingClient.ping()
+            if let channel = pingClient.channel, let profileID {
+                let verified = await channel.lastVerified != nil
+                await persistSecureState(profileID: profileID, channel: channel)
+                guard !stale else { return }
+                secureVerified = verified
             }
+            guard !stale else { return }
+            setReachable(true)
             await returnToPrimaryIfPossible()
         }
+        catch where stale { return }
         catch let failure as SecureChannel.Failure {
             // Ключ не прошёл проверку, ответ не расшифровался или устройство отозвано — соединение не считается защищённым.
             secureVerified = false
@@ -807,8 +830,11 @@ final class AppModel {
     }
 
     private func setReachable(_ value: Bool) {
+        let returned = value && !serverReachable
         serverReachable = value
         applyOfflineState()
+        // Приложение запустили без связи: список медиатек ещё не загружен.
+        if returned, libraries.isEmpty { Task { await reloadLibraries() } }
         if value { Task { await flushScrobbles() } }          // связь вернулась — досылаем прослушанное офлайн
     }
 

@@ -8,6 +8,13 @@ public enum ServerURL {
         return h
     }
 
+    /// Один и тот же сервер: схема, хост и порт совпадают.
+    public static func sameOrigin(_ a: URL, _ b: URL) -> Bool {
+        func port(_ u: URL) -> Int { u.port ?? (u.scheme?.lowercased() == "http" ? 80 : 443) }
+        guard let ha = a.host(), let hb = b.host() else { return false }
+        return a.scheme?.lowercased() == b.scheme?.lowercased() && canonicalHost(ha) == canonicalHost(hb) && port(a) == port(b)
+    }
+
     /// Превращает ввод пользователя в список адресов-кандидатов.
     /// Без схемы — только https: молча переходить на http нельзя, токен и заголовки уйдут открытым текстом.
     /// Сервер без TLS пользователь указывает явно через http://.

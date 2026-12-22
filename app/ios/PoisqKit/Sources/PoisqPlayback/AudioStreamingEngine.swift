@@ -78,7 +78,10 @@ public final class AudioStreamingEngine: NSObject, PlaybackEngine {
     }
 
     public var requestHeaders: [String: String] = [:]
-    private func headers(for url: URL) -> [String: String] { url.isFileURL ? [:] : requestHeaders }
+    /// Адрес принадлежит серверу профиля: только ему уходят `requestHeaders`. В них бывают секреты (токены Cloudflare Access),
+    /// поэтому стороннему радио они не раскрываются.
+    public var isServerURL: ((URL) -> Bool) = { _ in true }
+    private func headers(for url: URL) -> [String: String] { url.isFileURL || !isServerURL(url) ? [:] : requestHeaders }
 
     /// Чтение треков защищённого профиля через канал. Ссылки `poisq-secure://` без него не воспроизводятся.
     public var secureMedia: SecureMediaFetching?

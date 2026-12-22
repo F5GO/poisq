@@ -64,6 +64,7 @@ final class CachingAudioSource: NSObject, CoreAudioStreamSource, @unchecked Send
         switch event {
         case .progress(let fraction): onBuffered?(fraction)
         case .stored: onStored?()
+        case .notStored: break
         case .data: underlyingQueue.async { self.scheduleDelivery() }
         case .failed(let error):
             // Ошибка важна, только когда плееру не хватит уже скачанного: это решает deliver().

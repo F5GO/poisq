@@ -8,6 +8,7 @@ struct PodcastChannelView: View {
     @Environment(AppModel.self) private var model
     @State private var episodes: [PodcastEpisode] = []
     @State private var loaded = false
+    @State private var failed = false
     @State private var expanded = false
 
     var body: some View {
@@ -35,6 +36,9 @@ struct PodcastChannelView: View {
         }
         .listStyle(.plain)
         .overlay { if !loaded && episodes.isEmpty { ProgressView() } }
+        .safeAreaInset(edge: .bottom) {
+            if failed && episodes.isEmpty { LoadFailedView { loaded = false; Task { await load() } }.fixedSize(horizontal: false, vertical: true) }
+        }
         .navigationTitle(channel.displayTitle)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
@@ -42,8 +46,13 @@ struct PodcastChannelView: View {
     }
 
     private func load() async {
-        if let fresh = try? await model.client?.podcastEpisodes(channelID: channel.id) {
+        do {
+            let fresh = try await model.client?.podcastEpisodes(channelID: channel.id) ?? []
             episodes = fresh.sorted { ($0.published ?? .distantPast) > ($1.published ?? .distantPast) }
+            failed = false
+        } catch {
+            if Task.isCancelled { return }
+            failed = true
         }
         loaded = true
     }

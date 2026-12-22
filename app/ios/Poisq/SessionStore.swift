@@ -62,21 +62,22 @@ final class ScrobbleQueue {
 
     func add(serverID: UUID, songID: String, time: Date) {
         items.append(Item(serverID: serverID, songID: songID, time: time))
+        if items.count > 2000 { items.removeFirst(items.count - 2000) }      // сервер молчит месяцами — файл не растёт без конца
         save()
     }
 
     func removeAll(serverID: UUID) { items.removeAll { $0.serverID == serverID }; save() }
 
-    /// Отправляет накопленное. Обрыв сети — останавливаемся и пробуем позже; отказ сервера на конкретную песню — пропускаем её.
+    /// Отправляет накопленное. Обрыв связи — останавливаемся и пробуем позже; отказ сервера на конкретную песню — пропускаем её.
     func flush(client: SubsonicClient, serverID: UUID) async {
         guard !flushing else { return }
         flushing = true
         defer { flushing = false }
         while let item = items.first(where: { $0.serverID == serverID }) {
             do { try await client.scrobble(songID: item.songID, time: item.time, submission: true) }
-            catch is URLError, SubsonicError.decoding, SubsonicError.secureRequired { return }
-            catch SubsonicError.http(let code) where code >= 500 || code == 429 { return }
-            catch { /* сервер не принял (песни нет и т. п.) — повторять бессмысленно */ }
+            catch SubsonicError.server(let code, _) where code != 40 && code != 41 { /* песни нет и т. п. — повторять бессмысленно */ }
+            catch SubsonicError.http(400), SubsonicError.http(404) { /* сервер не умеет или не понял — тоже */ }
+            catch { return }                     // сеть, защищённый канал, вход — попробуем позже, прослушивание не теряем
             if let i = items.firstIndex(where: { $0.serverID == item.serverID && $0.songID == item.songID && $0.time == item.time }) { items.remove(at: i) }
             save()
         }

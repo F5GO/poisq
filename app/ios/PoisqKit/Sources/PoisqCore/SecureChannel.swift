@@ -119,7 +119,7 @@ public actor SecureChannel {
         let m = Data(method.utf8)
         guard !m.isEmpty, m.count <= 64 else { throw Failure.invalidInput }
         var c = URLComponents()
-        c.queryItems = query
+        c.setQuery(query)
         let q = Data((c.percentEncodedQuery ?? "").utf8)
         let body = Data([0x10, UInt8(m.count)]) + m + SecureChannelWire.bigEndian(UInt32(q.count)) + q
         let reply = [UInt8](try await request(body, responseLimit: responseLimit))
@@ -137,7 +137,7 @@ public actor SecureChannel {
         let m = Data(method.utf8)
         guard !m.isEmpty, m.count <= 64, offset >= 0, (1...(8 << 20)).contains(length) else { throw Failure.invalidInput }
         var c = URLComponents()
-        c.queryItems = query
+        c.setQuery(query)
         let q = Data((c.percentEncodedQuery ?? "").utf8)
         var body = Data([0x11, UInt8(m.count)]) + m + SecureChannelWire.bigEndian(UInt32(q.count)) + q
         body += SecureChannelWire.bigEndian(UInt64(offset)) + SecureChannelWire.bigEndian(UInt32(length))

@@ -8,6 +8,7 @@ struct RadioView: View {
     @State private var stations: [RadioStation] = []
     @State private var loaded = false
     @State private var editing: RadioStation?
+    @State private var loadFailed = false
     @State private var adding = false
     @State private var failed = false
 
@@ -38,6 +39,7 @@ struct RadioView: View {
         .listStyle(.plain)
         .overlay {
             if !loaded { ProgressView() }
+            else if loadFailed && stations.isEmpty { LoadFailedView { loaded = false; Task { await load() } } }
             else if stations.isEmpty {
                 ContentUnavailableView {
                     Label("No Stations", systemImage: "dot.radiowaves.left.and.right")
@@ -53,11 +55,12 @@ struct RadioView: View {
         .sheet(item: $editing) { s in StationForm(station: s) { await load() } }
         .alert("Couldn't complete the action", isPresented: $failed) { Button("OK", role: .cancel) {} }
         .refreshable { await load() }
-        .task(id: model.contentKey) { await load() }
+        .task(id: model.contentKey) { stations = []; loaded = false; await load() }
     }
 
     private func load() async {
-        stations = (try? await model.client?.radioStations()) ?? stations
+        do { stations = try await model.client?.radioStations() ?? []; loadFailed = false }
+        catch { if Task.isCancelled { return }; loadFailed = true }
         loaded = true
     }
 

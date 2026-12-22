@@ -121,8 +121,13 @@ final class SystemIntegration {
             guard let self else { return }
             async let recent = try? client.albumList(type: "newest", size: 12, musicFolderId: library)
             async let playlists = try? client.playlists()
-            await self.publishRecent(await recent ?? [])
-            await self.indexSpotlight(client: client, library: library, playlists: await playlists ?? [])
+            // Сервер не ответил: прежние альбомы виджета и индекс остаются, попробуем при следующем обновлении.
+            guard let albums = await recent, let lists = await playlists else {
+                if !Task.isCancelled, self.catalogKey == key { self.catalogKey = nil }
+                return
+            }
+            await self.publishRecent(albums)
+            await self.indexSpotlight(client: client, library: library, playlists: lists)
         }
     }
 
@@ -136,11 +141,12 @@ final class SystemIntegration {
     }
 
     private func indexSpotlight(client: SubsonicClient, library: String?, playlists: [Playlist]) async {
-        let artists = (try? await client.artists(musicFolderId: library)) ?? []
+        // Неполный ответ не индексируем: иначе уже найденное пропало бы из поиска до следующего обновления каталога.
+        guard let artists = try? await client.artists(musicFolderId: library) else { return }
         // По алфавиту, а не по частоте прослушивания: в индекс не попадает ничего о том, что слушает человек.
         var albums: [Album] = []
         for page in 0..<4 {
-            guard let chunk = try? await client.albumList(type: "alphabeticalByName", size: 500, offset: page * 500, musicFolderId: library) else { break }
+            guard let chunk = try? await client.albumList(type: "alphabeticalByName", size: 500, offset: page * 500, musicFolderId: library) else { return }
             albums += chunk
             if chunk.count < 500 { break }
         }

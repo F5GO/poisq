@@ -21,17 +21,20 @@ final class SongsFeedModel {
     var key = ""
     private var seen: Set<String> = []
     private var loading = false
+    /// Номер загрузки: ответ для прежнего порядка или медиатеки в новый список не попадает.
+    private var generation = 0
     /// Сколько песен списка уже отдано в очередь плеера.
     private var queuedUpTo = 0
     private let batch = 60
 
-    func reset() { songs = []; seen = []; finished = false; failed = false; queuedUpTo = 0 }
+    func reset() { songs = []; seen = []; finished = false; failed = false; queuedUpTo = 0; loading = false; generation += 1 }
 
     /// Случайная партия без повторов. Когда сервер несколько раз подряд не отдаёт ничего нового — песни кончились.
     func loadMore(app: AppModel, order: SongsOrder) async {
         guard !loading, !finished else { return }
         loading = true
-        defer { loading = false }
+        let current = generation
+        defer { if current == generation { loading = false } }
         if app.offline {                                      // без сети — загруженное, один раз
             songs = Self.sorted(app.downloadedSongs, order)
             seen = Set(songs.map(\.id)); finished = true
@@ -46,8 +49,13 @@ final class SongsFeedModel {
                     all += page
                     if page.count < 500 { break }
                 }
+                guard current == generation else { return }
                 failed = false
-            } catch { failed = !Self.isCancelled(error) }
+            } catch {
+                // Прерванная загрузка — не полный список: продолжим, когда экран откроют снова.
+                guard current == generation, !Self.isCancelled(error) else { return }
+                failed = true
+            }
             songs = Self.sorted(all, order)
             finished = true
             return
@@ -58,11 +66,13 @@ final class SongsFeedModel {
             guard let client = app.client else { return }
             do {
                 let got = try await client.randomSongs(count: batch, musicFolderId: app.selectedLibraryID)
+                guard current == generation else { return }
                 let new = got.filter { seen.insert($0.id).inserted }
                 fresh += new
                 misses = new.isEmpty ? misses + 1 : 0
                 failed = false
             } catch {
+                guard current == generation else { return }
                 // Уход с экрана отменяет задачу — это не ошибка загрузки.
                 if Self.isCancelled(error) { break }
                 failed = true

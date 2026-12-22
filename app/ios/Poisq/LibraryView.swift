@@ -56,6 +56,20 @@ struct LibraryView: View {
     }
 }
 
+/// Список не загрузился: повтор по кнопке.
+struct LoadFailedView: View {
+    let retry: () -> Void
+    var body: some View {
+        ContentUnavailableView {
+            Label("Couldn't load", systemImage: "wifi.exclamationmark")
+        } description: {
+            Text("Check the connection to the server.")
+        } actions: {
+            Button("Try Again", action: retry)
+        }
+    }
+}
+
 private enum ArtistSort: String, CaseIterable, Identifiable {
     case name, albums
     var id: String { rawValue }
@@ -67,6 +81,7 @@ private struct ArtistsListView: View {
     @AppStorage("artistsSort") private var sortRaw = ArtistSort.name.rawValue
     @State private var artists: [Artist] = []
     @State private var loaded = false
+    @State private var failed = false
     private var sort: ArtistSort { ArtistSort(rawValue: sortRaw) ?? .name }
 
     var body: some View {
@@ -86,7 +101,10 @@ private struct ArtistsListView: View {
             }
         }
         .listStyle(.plain)
-        .overlay { if !loaded { ProgressView() } }
+        .overlay {
+            if !loaded { ProgressView() }
+            else if failed && artists.isEmpty { LoadFailedView { loaded = false; Task { await load() } } }
+        }
         .navigationTitle("Artists")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -96,10 +114,22 @@ private struct ArtistsListView: View {
                 } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
             }
         }
-        .loadOnce(id: model.contentKey) {
-            artists = (try? await model.client?.artists(musicFolderId: model.selectedLibraryID)) ?? []
-            loaded = true
+        .loadOnce(id: model.contentKey) { await load() }
+    }
+
+    private func load() async {
+        let key = model.contentKey
+        do {
+            let fresh = try await model.client?.artists(musicFolderId: model.selectedLibraryID) ?? []
+            guard key == model.contentKey else { return }
+            artists = fresh
+            failed = false
+        } catch {
+            guard key == model.contentKey, !Task.isCancelled else { return }
+            artists = []
+            failed = true
         }
+        loaded = true
     }
 
     private var byAlbums: [Artist] {
@@ -136,6 +166,9 @@ private struct AlbumsListView: View {
     @State private var albums: [Album] = []
     @State private var finished = false
     @State private var loading = false
+    @State private var failed = false
+    /// Номер загрузки: страница прежней сортировки или медиатеки в новый список не попадает.
+    @State private var generation = 0
     private let pageSize = 60
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
 
@@ -150,7 +183,10 @@ private struct AlbumsListView: View {
             }
             .padding(20)
         }
-        .overlay { if albums.isEmpty && !finished { ProgressView() } }
+        .overlay {
+            if albums.isEmpty && failed { LoadFailedView { Task { await loadMore() } } }
+            else if albums.isEmpty && !finished { ProgressView() }
+        }
         .navigationTitle("Albums")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -160,17 +196,30 @@ private struct AlbumsListView: View {
                 } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
             }
         }
-        .loadOnce(id: model.contentKey + "|" + sortRaw) { albums = []; finished = false; await loadMore() }
+        .loadOnce(id: model.contentKey + "|" + sortRaw) {
+            albums = []; finished = false; loading = false; generation += 1
+            await loadMore()
+        }
     }
 
     private func loadMore() async {
         guard !loading, !finished, let client = model.client else { return }
         loading = true
-        defer { loading = false }
-        let page = (try? await client.albumList(type: sort.rawValue, size: pageSize, offset: albums.count,
-                                                musicFolderId: model.selectedLibraryID)) ?? []
-        albums += page
-        if page.count < pageSize { finished = true }
+        failed = false
+        let current = generation
+        defer { if current == generation { loading = false } }
+        do {
+            let page = try await client.albumList(type: sort.rawValue, size: pageSize, offset: albums.count,
+                                                  musicFolderId: model.selectedLibraryID)
+            guard current == generation else { return }
+            // В случайном порядке страницы повторяются: один альбом дважды не показываем.
+            let known = Set(albums.map(\.id))
+            let fresh = page.filter { !known.contains($0.id) }
+            albums += fresh
+            finished = page.count < pageSize || fresh.isEmpty
+        } catch {
+            if current == generation, !Task.isCancelled { failed = true }      // сбой сети — не конец списка
+        }
     }
 }
 
@@ -212,6 +261,8 @@ private struct SongsListView: View {
     @State private var songs: [Song] = []
     @State private var finished = false
     @State private var loading = false
+    @State private var failed = false
+    @State private var generation = 0
     private var sort: SongSort { SongSort(rawValue: sortRaw) ?? .server }
     /// Для сортировки и фильтров нужна вся медиатека — подгружаем её целиком крупными страницами.
     private var needsAll: Bool { sort != .server || filter != .all || genre != nil }
@@ -238,11 +289,13 @@ private struct SongsListView: View {
                 .songMenu(song)
                 .onAppear { if !needsAll, index >= list.count - 10 { Task { await loadMore() } } }
             }
-            if needsAll && !finished { ProgressView().frame(maxWidth: .infinity).listRowSeparator(.hidden) }
+            if !songs.isEmpty && failed { Button("Try Again") { Task { await retry() } }.frame(maxWidth: .infinity).listRowSeparator(.hidden) }
+            else if needsAll && !finished { ProgressView().frame(maxWidth: .infinity).listRowSeparator(.hidden) }
         }
         .listStyle(.plain)
         .overlay {
-            if songs.isEmpty && !finished { ProgressView() }
+            if songs.isEmpty && failed { LoadFailedView { Task { await retry() } } }
+            else if songs.isEmpty && !finished { ProgressView() }
             else if list.isEmpty && finished { ContentUnavailableView("No Songs", systemImage: "music.note") }
         }
         .navigationTitle("Songs")
@@ -263,17 +316,41 @@ private struct SongsListView: View {
                 }
             }
         }
-        .loadOnce(id: model.contentKey) { songs = []; finished = false; await loadMore() }
-        .task(id: needsAll) { while needsAll, !finished { await loadMore(); if loading { try? await Task.sleep(for: .milliseconds(100)) } } }
+        .loadOnce(id: model.contentKey) {
+            songs = []; finished = false; loading = false; generation += 1
+            await loadMore()
+        }
+        .task(id: "\(needsAll)|\(model.contentKey)") { await loadAll() }
+    }
+
+    /// Догружает всю медиатеку, пока это нужно выбранному порядку или фильтру. Сбой сети останавливает: повтор — по кнопке.
+    private func loadAll() async {
+        while needsAll, !finished, !failed, !Task.isCancelled {
+            await loadMore()
+            if loading { try? await Task.sleep(for: .milliseconds(100)) }
+        }
+    }
+
+    private func retry() async {
+        await loadMore()
+        await loadAll()
     }
 
     private func loadMore() async {
         guard !loading, !finished, let client = model.client else { return }
         loading = true
-        defer { loading = false }
-        let page = (try? await client.allSongs(offset: songs.count, count: pageSize, musicFolderId: model.selectedLibraryID)) ?? []
-        songs += page
-        if page.count < pageSize { finished = true }
+        failed = false
+        let current = generation
+        let count = pageSize
+        defer { if current == generation { loading = false } }
+        do {
+            let page = try await client.allSongs(offset: songs.count, count: count, musicFolderId: model.selectedLibraryID)
+            guard current == generation else { return }
+            songs += page
+            finished = page.count < count
+        } catch {
+            if current == generation, !Task.isCancelled { failed = true }
+        }
     }
 }
 
@@ -281,6 +358,7 @@ private struct FavoritesView: View {
     @Environment(AppModel.self) private var model
     @State private var results = SearchResults()
     @State private var loaded = false
+    @State private var failed = false
 
     private var favoriteSongs: [Song] {
         guard let player = model.player else { return results.songs }
@@ -311,14 +389,26 @@ private struct FavoritesView: View {
         .listStyle(.plain)
         .overlay {
             if !loaded { ProgressView() }
+            else if failed && isEmpty { LoadFailedView { loaded = false; Task { await load() } } }
             else if isEmpty { ContentUnavailableView("No Favorites", systemImage: "heart", description: Text("Tap the heart in the player to add songs here.")) }
         }
         .navigationTitle("Favorites")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: model.contentKey) {
-            results = (try? await model.client?.starred(musicFolderId: model.selectedLibraryID)) ?? SearchResults()
-            model.player?.synchronizeFavorites(results.songs)
-            loaded = true
+        .task(id: model.contentKey) { results = SearchResults(); await load() }
+    }
+
+    private func load() async {
+        do {
+            guard let fresh = try await model.client?.starred(musicFolderId: model.selectedLibraryID) else { return }
+            guard !Task.isCancelled else { return }
+            results = fresh
+            failed = false
+            // Только после удачного ответа: пустой список при ошибке погасил бы все сердечки.
+            model.player?.synchronizeFavorites(fresh.songs)
+        } catch {
+            guard !Task.isCancelled else { return }
+            failed = true
         }
+        loaded = true
     }
 }

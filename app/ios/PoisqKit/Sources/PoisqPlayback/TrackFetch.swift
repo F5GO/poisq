@@ -34,6 +34,8 @@ public final class TrackFetch: @unchecked Sendable {
         case failed(Error)
         /// Файл целиком сохранён в кеш.
         case stored
+        /// Файл скачан целиком, но в кеш не попал (нет места или сохранять не просили).
+        case notStored
     }
 
     static let firstChunk = 256 << 10
@@ -123,11 +125,14 @@ public final class TrackFetch: @unchecked Sendable {
             return (s.task, s.taskID)
         }
         old?.cancel()
-        let task = Task.detached(priority: .userInitiated) { [weak self] in
-            await self?.fill(from: offset)
-            self?.state.withLock { if $0.taskID == id { $0.task = nil; $0.cursor = nil } }
+        // Под блокировкой: задача, закончившаяся раньше, чем её записали, иначе осталась бы «идущей» навсегда.
+        state.withLock { s in
+            guard s.taskID == id, !s.cancelled else { return }
+            s.task = Task.detached(priority: .userInitiated) { [weak self] in
+                await self?.fill(from: offset)
+                self?.state.withLock { if $0.taskID == id { $0.task = nil; $0.cursor = nil } }
+            }
         }
-        state.withLock { if $0.taskID == id { $0.task = task } }
     }
 
     // MARK: - Загрузка
@@ -139,18 +144,27 @@ public final class TrackFetch: @unchecked Sendable {
         }
     }
 
+    /// Заводит файл, если его ещё нет. Под блокировкой: имя у файла одно на трек, и вторая загрузка (перемотка до первого
+    /// байта) иначе стёрла бы файл первой, а в кеш мог попасть пустой.
+    private func adopt(size: Int) throws -> TrackFile {
+        try state.withLock { s in
+            if s.cancelled { throw CancellationError() }
+            if let file = s.file { return file }
+            let made = try TrackFile(creating: partialURL(), size: size)
+            s.file = made
+            return made
+        }
+    }
+
     private func fillSecure(url: URL, fetcher: SecureMediaFetching, from start: Int) async {
         if !state.withLock({ $0.ticketTried }) {
             let ticket = try? await fetcher.mediaTicket(for: url)
             guard !Task.isCancelled else { return }
-            let made = ticket.flatMap { t -> TrackFile? in
-                guard t.size > 0, t.chunkSize > 0 else { return nil }
-                return try? TrackFile(creating: partialURL(), size: t.size)
-            }
+            let file = ticket.flatMap { t in t.size > 0 && t.chunkSize > 0 ? try? adopt(size: t.size) : nil }
             state.withLock {
                 $0.ticketTried = true
-                if let made, $0.file == nil { $0.ticket = ticket; $0.file = made }
-                if ticket == nil || made == nil { $0.channelOnly = true }
+                // Файл уже заведён другого размера — билет к нему не подходит.
+                if let file, file.size == ticket?.size { $0.ticket = ticket } else { $0.channelOnly = true }
             }
         }
         var size = Self.firstChunk
@@ -159,11 +173,10 @@ public final class TrackFetch: @unchecked Sendable {
             guard let file else {
                 // Через канал размер файла узнаётся из первого куска.
                 guard let chunk = await channelChunk(fetcher, url: url, offset: start, length: size) else { return }
-                guard let total = chunk.total, total > 0, let made = try? TrackFile(creating: partialURL(), size: total) else {
+                guard let total = chunk.total, total > 0, let made = try? adopt(size: total) else {
                     emit(.failed(SubsonicError.decoding)); return
                 }
-                state.withLock { if $0.file == nil { $0.file = made } }
-                if start < total, !chunk.data.isEmpty { try? self.file?.write(chunk.data.prefix(total - start), at: start) }
+                if start < made.size, !chunk.data.isEmpty { try? made.write(chunk.data.prefix(made.size - start), at: start) }
                 size = min(size * 2, Self.chunk)
                 written(at: start + chunk.data.count)
                 continue
@@ -257,14 +270,11 @@ public final class TrackFetch: @unchecked Sendable {
                 let file: TrackFile
                 if let existing { file = existing } else {
                     guard let total = response.total, total > 0 else { throw SubsonicError.decoding }
-                    let made = try TrackFile(creating: partialURL(), size: total)
-                    file = state.withLock { s in
-                        if s.file == nil { s.file = made }
-                        return s.file!
-                    }
+                    file = try adopt(size: total)
                 }
                 var pending = Data()
                 var batch = Self.firstWrite
+                let filled = file.filledCount
                 for try await data in response.body {
                     // Всё, что нужно файлу, уже пришло: лишнее (сервер не уважает диапазон или длину) не качаем.
                     if offset + pending.count >= file.size { break }
@@ -284,6 +294,8 @@ public final class TrackFetch: @unchecked Sendable {
                     offset += pending.count
                     written(at: offset)
                 }
+                // Пустой ответ с кодом 206: без этой проверки запросы шли бы подряд без паузы и без конца.
+                if file.filledCount == filled { throw SubsonicError.decoding }
             } catch {
                 guard !Task.isCancelled else { return }
                 let fatal: Bool = if case SubsonicError.http(let code) = error { code != 0 && code < 500 } else { false }
@@ -304,6 +316,8 @@ public final class TrackFetch: @unchecked Sendable {
         if let slot, slot.store, file.keep(at: slot.url) || FileManager.default.fileExists(atPath: slot.url.path) {
             let first = state.withLock { s -> Bool in defer { s.stored = true }; return !s.stored }
             if first { emit(.stored) }
+        } else {
+            emit(.notStored)                 // иначе подкачка ждала бы сохранения вечно
         }
         written(at: nil)
     }
@@ -378,7 +392,7 @@ extension TrackFetch {
             switch event {
             case .progress(let f): progress(f)
             case .stored: finish(true)
-            case .failed: finish(false)
+            case .failed, .notStored: finish(false)
             case .data: break
             }
         }
