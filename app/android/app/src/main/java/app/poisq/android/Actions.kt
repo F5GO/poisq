@@ -75,7 +75,7 @@ fun SongMenu(song: Song, expanded: Boolean, onDismiss: () -> Unit) {
                 MenuItem(stringResource(R.string.add_to_playlist_2), R.drawable.ic_playlist_add) { run { model.playlistTarget = PlaylistTarget(listOf(song)) } }
                 val rating = player?.rating(song) ?: 0
                 MenuItem(if (rating == 0) stringResource(R.string.rate) else "★".repeat(rating), if (rating == 0) R.drawable.ic_star else R.drawable.ic_star_filled) { page = SongMenuPage.Rating }
-                MenuItem(stringResource(R.string.share), R.drawable.ic_share) { run { model.scope.launch { model.share(song) } } }
+                ShareMenuItem(onDismiss) { SendTarget(song) }
                 if (player != null) {
                     val favorite = player.isFavorite(song)
                     MenuItem(stringResource(if (favorite) R.string.remove_from_favorites else R.string.add_to_favorites), if (favorite) R.drawable.ic_heart_minus else R.drawable.ic_favorite) {
@@ -153,6 +153,7 @@ fun AlbumMenu(album: Album, expanded: Boolean, onDismiss: () -> Unit) {
         MenuItem(stringResource(R.string.add_to_queue), R.drawable.ic_add_to_queue) { run { model.player?.addToQueue(it) } }
         MenuItem(stringResource(R.string.add_to_playlist_2), R.drawable.ic_playlist_add) { run { model.playlistTarget = PlaylistTarget(it) } }
         if (!model.offline) MenuItem(stringResource(R.string.download), R.drawable.ic_download) { run { model.download(it) } }
+        ShareMenuItem(onDismiss) { SendTarget(album) }
     }
 }
 
@@ -163,6 +164,7 @@ fun PlaylistPinMenu(playlist: Playlist, expanded: Boolean, onDelete: (() -> Unit
     DropdownMenu(expanded, onDismiss) {
         val pinned = model.pins.isPinned(playlist)
         MenuItem(stringResource(if (pinned) R.string.unpin_from_home else R.string.pin_to_home), if (pinned) R.drawable.ic_keep_off else R.drawable.ic_keep) { onDismiss(); model.pins.toggle(playlist) }
+        ShareMenuItem(onDismiss) { SendTarget(playlist) }
         if (onDelete != null) MenuItem(stringResource(R.string.delete_playlist), R.drawable.ic_delete, destructive = true) { onDismiss(); onDelete() }
     }
 }

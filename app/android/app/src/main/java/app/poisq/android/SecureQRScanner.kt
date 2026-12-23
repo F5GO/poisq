@@ -16,11 +16,11 @@ fun pastedText(context: Context): String? =
     context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.ifEmpty { null }
 
 /**
- * Сканер QR сопряжения poisq — системный Google Code Scanner (без разрешения на камеру).
+ * Сканер QR сопряжения и приглашений poisq — системный Google Code Scanner (без разрешения на камеру).
  * Без сервисов Google или камеры — вставка кода из буфера.
  */
 @Composable
-fun SecureQRScanner(onCode: (String) -> Unit, onClose: () -> Unit) {
+fun SecureQRScanner(onCode: (String) -> Unit, pasteHint: String = stringResource(R.string.copy_the_code_from_poisq_studio_and), onClose: () -> Unit) {
     val context = LocalContext.current
     var unavailable by remember { mutableStateOf(false) }
     val code by rememberUpdatedState(onCode)
@@ -39,7 +39,7 @@ fun SecureQRScanner(onCode: (String) -> Unit, onClose: () -> Unit) {
         onDismissRequest = onClose,
         icon = { Icon(painterResource(R.drawable.ic_qr_code_scanner), contentDescription = null) },
         title = { Text(stringResource(R.string.camera_unavailable)) },
-        text = { Text(stringResource(R.string.copy_the_code_from_poisq_studio_and)) },
+        text = { Text(pasteHint) },
         confirmButton = { TextButton({ onClose(); onCode(pastedText(context).orEmpty()) }) { Text(stringResource(R.string.paste)) } },
         dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
     )

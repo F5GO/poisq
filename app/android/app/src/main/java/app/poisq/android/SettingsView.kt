@@ -17,7 +17,7 @@ import app.poisq.core.MusicFolder
 import app.poisq.core.StreamQuality
 import app.poisq.playback.Player
 
-enum class SettingsRoute { AddServer, ScanServer, Equalizer, Home, QuickActions, QuickAccess, Tabs }
+enum class SettingsRoute { AddServer, ScanServer, Equalizer, Home, QuickActions, QuickAccess, Tabs, Sharing }
 
 @Composable
 fun SettingsView() {
@@ -46,6 +46,11 @@ fun SettingsView() {
                     SettingRow(stringResource(R.string.mode), if (model.capabilities.hasPoisq) "poisq" else "Subsonic")
                     s.secure?.pairing?.let { SecureKeyBadge(it, model.secureVerified, Modifier.padding(vertical = 4.dp)) }
                 }
+            }
+
+            val sharing = model.sharing
+            if (sharing != null && (sharing.send || sharing.receive || sharing.admin)) item {
+                SettingRow(stringResource(R.string.music_sharing), icon = R.drawable.ic_send, trailing = if (sharing.waiting > 0) ({ Badge { Text("${sharing.waiting}") } }) else null) { navigator.push(SettingsRoute.Sharing) }
             }
 
             // Качество стрима и кеша: кеш подкачивает треки в том же качестве.

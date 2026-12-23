@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import app.poisq.android.intents.PoisqShortcuts
 import app.poisq.android.intents.SystemIntegration
 import app.poisq.android.theme.PoisqTheme
+import app.poisq.core.MusicInvitation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 
@@ -40,12 +41,17 @@ class MainActivity : ComponentActivity() {
         when {
             intent.action == ACTION_OPEN_PLAYER -> AppModel.shared.openPlayerRequest += 1
             PoisqShortcuts.handle(intent) -> {}
-            else -> intent.data?.let(SystemIntegration::open)
+            // poisq://share#… — приглашение, остальное (poisq://album/…) — виджеты.
+            else -> intent.data?.let { url ->
+                val invitation = MusicInvitation.find(url.toString())
+                if (invitation != null) AppModel.shared.receivedInvitation = ReceivedInvitation(invitation) else SystemIntegration.open(url)
+            }
         }
     }
 
     override fun onStart() {
         super.onStart()
+        started += 1
         LocalNetwork.ask = {
             val answer = localNetworkAnswer?.takeIf { it.isActive } ?: CompletableDeferred<Boolean>().also {
                 localNetworkAnswer = it
@@ -55,7 +61,7 @@ class MainActivity : ComponentActivity() {
         }
         val model = AppModel.shared
         model.setForeground(true)
-        model.scope.launch { model.checkServer() }
+        model.scope.launch { model.checkServer(); model.refreshSharing() }
     }
 
     override fun onDestroy() {
@@ -66,8 +72,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Поворот — не уход с экрана.
-        if (isChangingConfigurations) return
+        started -= 1
+        // Поворот — не уход с экрана. При повторном открытии система запускает новый экран раньше, чем останавливает прежний.
+        if (isChangingConfigurations || started > 0) return
         AppModel.shared.setForeground(false)
         AppModel.shared.saveSession()
     }
@@ -79,6 +86,7 @@ class MainActivity : ComponentActivity() {
         SystemAlertHost()
         LaunchedEffect(model.activeId) { model.prepareLocalNetwork() }
         model.playlistTarget?.let { target -> AddToPlaylistSheet(target) { model.playlistTarget = null } }
+        MusicSharingPresenter()
         LaunchedEffect(model.shareText) { model.shareText?.let { model.shareText = null; shareSystem(this@MainActivity, it) } }
         if (model.downloadLimitReached) MessageDialog(
             stringResource(R.string.download_limit_reached), stringResource(R.string.some_songs_were_not_downloaded_raise_the),
@@ -93,5 +101,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    companion object { const val ACTION_OPEN_PLAYER = "app.poisq.android.OPEN_PLAYER" }
+    companion object {
+        const val ACTION_OPEN_PLAYER = "app.poisq.android.OPEN_PLAYER"
+        /** Сколько экземпляров экрана сейчас видно. */
+        private var started = 0
+    }
 }

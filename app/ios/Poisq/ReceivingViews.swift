@@ -323,11 +323,15 @@ struct ImportDetailView: View {
                     if !item.mine { LabeledContent("Asked by") { Text(verbatim: item.user) } }
                     if item.have > 0 { LabeledContent("Already in your library", value: "\(item.have)") }
                 } footer: { if let text = item.resultText { Text(text) } }
-                if item.awaitsSender, item.mine {
+                if item.canCancel, item.mine {          // по QR доступ даётся сразу, но сверить эмодзи всё равно можно: отправителю показаны такие же
                     Section {
                         Text(verbatim: item.emoji).font(.largeTitle).frame(maxWidth: .infinity)
                     } header: { Text("Your Emoji") } footer: {
-                        Text("Tell the sender these four emoji, by voice or in a chat you both trust. They will see the same ones and allow access.")
+                        if item.awaitsSender {
+                            Text("Tell the sender these four emoji, by voice or in a chat you both trust. They will see the same ones and allow access.")
+                        } else {
+                            Text("The sender should see the same emoji.")
+                        }
                     }
                 }
                 if item.isPending, model.sharing?.admin == true { decision(item) }

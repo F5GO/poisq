@@ -40,6 +40,7 @@ import app.poisq.core.Playlist
 import app.poisq.core.PodcastChannel
 import app.poisq.playback.Player
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** Вкладки нижней панели в порядке iOS-приложения. */
@@ -123,8 +124,11 @@ private const val CLOSE_FRACTION = 0.25f
 private fun MainTabs() {
     val model = AppModel.shared
     val scope = rememberCoroutineScope()
-    val visibleTabs = model.tabLayout.visible
-    LaunchedEffect(visibleTabs) { if (RootState.tab !in visibleTabs) RootState.tab = visibleTabs.first() }
+    val pendingRequests = model.sharing?.waiting ?: 0
+    // Запрос получателя виден только в настройках: если вкладку скрыли, показываем её, пока он ждёт или пока она открыта.
+    val hiddenSettings = AppTab.Settings !in model.tabLayout.visible && (pendingRequests > 0 || RootState.tab == AppTab.Settings)
+    val visibleTabs = if (hiddenSettings) model.tabLayout.visible + AppTab.Settings else model.tabLayout.visible
+    LaunchedEffect(Unit) { snapshotFlow { model.tabLayout.visible }.drop(1).collect { if (RootState.tab !in it) RootState.tab = it.first() } }
     LaunchedEffect(model.pendingAlbum) { model.pendingAlbum?.let { model.pendingAlbum = null; RootState.open(it) } }
     LaunchedEffect(model.pendingArtist) { model.pendingArtist?.let { model.pendingArtist = null; RootState.open(it) } }
     LaunchedEffect(model.pendingPlaylist) { model.pendingPlaylist?.let { model.pendingPlaylist = null; RootState.open(it) } }
@@ -158,6 +162,7 @@ private fun MainTabs() {
                     onClick = { if (selected) RootState.stack(item).popToRoot() else RootState.tab = item },
                     icon = { Icon(painterResource(if (selected) item.selectedIcon else item.icon), contentDescription = null) },
                     label = { Text(stringResource(item.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    badge = if (item == AppTab.Settings && pendingRequests > 0) ({ Badge { Text("$pendingRequests") } }) else null,
                 )
             }
         }) {
@@ -236,6 +241,8 @@ private fun Destination(key: Any) {
         is PodcastSection -> NewestEpisodesView()
         is PodcastChannel -> PodcastChannelView(key)
         is EpisodeRoute -> EpisodeView(key)
+        is ShareRoute -> ShareDetailView(key.id)
+        is ImportRoute -> ImportDetailView(key.id)
         is ServerEditRoute -> model.servers.firstOrNull { it.id == key.id }?.let { ServerEditView(it) } ?: LaunchedEffect(Unit) { navigator.pop() }
         is SettingsRoute -> when (key) {
             SettingsRoute.AddServer -> SignInView(isSheet = true, startsWithScanner = false, onClose = navigator::pop)
@@ -245,6 +252,7 @@ private fun Destination(key: Any) {
             SettingsRoute.QuickActions -> QuickActionsEditView()
             SettingsRoute.QuickAccess -> QuickAccessEditView()
             SettingsRoute.Tabs -> TabBarEditView()
+            SettingsRoute.Sharing -> SharingView()
         }
         else -> error("Unknown destination: $key")
     }

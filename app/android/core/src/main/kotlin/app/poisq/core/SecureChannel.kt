@@ -441,6 +441,7 @@ class SecureChannel internal constructor(
                     method.startsWith("get") || method in idempotentMethods
                 }
             }
+            0x13 -> ShareAction.isRepeatable(request)
             else -> false
         }
 

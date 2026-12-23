@@ -164,12 +164,14 @@ fun PlaylistView(playlist: Playlist) {
     val reorder = rememberReorderState(list, state::saveOrder, state::move)
 
     TitledScreen("", actions = {
+        if (!canEdit && model.canSendMusic) IconButton({ model.sendTarget = SendTarget(playlist) }) { Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share)) }
         if (canEdit) {
             IconButton({ editing = !editing }) { Icon(painterResource(if (editing) R.drawable.ic_check else R.drawable.ic_swap_vert), stringResource(if (editing) R.string.done else R.string.edit)) }
             var open by remember { mutableStateOf(false) }
             Box {
                 IconButton({ open = true }) { Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more)) }
                 DropdownMenu(open, { open = false }) {
+                    ShareMenuItem({ open = false }) { SendTarget(playlist) }
                     MenuItem(stringResource(R.string.rename_2), R.drawable.ic_edit) { open = false; renaming = true }
                     MenuItem(stringResource(R.string.delete_playlist), R.drawable.ic_delete, destructive = true) { open = false; confirmDelete = true }
                 }

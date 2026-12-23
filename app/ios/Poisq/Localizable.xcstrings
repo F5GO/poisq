@@ -5714,6 +5714,17 @@
         }
       }
     },
+    "The sender should see the same emoji.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправитель должен видеть такие же эмодзи."
+          }
+        }
+      }
+    },
     "The sender closed the access, or it expired": {
       "extractionState": "stale",
       "localizations": {

@@ -17,6 +17,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import app.poisq.android.podcasts.PodcastStore
+import app.poisq.core.MusicImport
+import app.poisq.core.MusicLibrary
+import app.poisq.core.MusicShare
+import app.poisq.core.SharingException
+import app.poisq.core.SharingStatus
+import app.poisq.core.musicImports
+import app.poisq.core.shares
+import app.poisq.core.sharingStatus
 import app.poisq.core.Album
 import app.poisq.core.Artist
 import app.poisq.core.Capabilities
@@ -277,6 +285,21 @@ class AppModel private constructor(private val context: Application) {
 
     /** Что показать в системном окне «Поделиться». */
     var shareText by mutableStateOf<String?>(null)
+
+    /** Обмен музыкой: null, если сервер его не умеет или профиль без шифрования. */
+    var sharing by mutableStateOf<SharingStatus?>(null)
+        private set
+    var shares by mutableStateOf<List<MusicShare>>(emptyList())
+        private set
+    var imports by mutableStateOf<List<MusicImport>>(emptyList())
+        private set
+    /** Куда администратор может добавить музыку из запросов. */
+    var importLibraries by mutableStateOf<List<MusicLibrary>>(emptyList())
+        private set
+    /** Приглашение, которое открыли, вставили или отсканировали (показывает лист «Получить музыку»). */
+    var receivedInvitation by mutableStateOf<ReceivedInvitation?>(null)
+    /** Чем делятся (показывает лист «Поделиться»). */
+    var sendTarget by mutableStateOf<SendTarget?>(null)
 
     /** Закреплённое на главной. */
     val pins = PinStore(defaults)
@@ -670,6 +693,10 @@ class AppModel private constructor(private val context: Application) {
         client = null
         libraries = emptyList()
         capabilities = Capabilities.Baseline
+        sharing = null
+        shares = emptyList()
+        imports = emptyList()
+        importLibraries = emptyList()
         castZone = null
         castZones = emptyList()
         bridge = null
@@ -898,6 +925,43 @@ class AppModel private constructor(private val context: Application) {
         shareText = listOfNotNull(text, link).joinToString("\n")
     }
 
+    // Обмен музыкой
+
+    val canSendMusic: Boolean get() = sharing?.send == true && !offline
+
+    /** Разрешена ли отправка и сколько запросов ждёт решения: раз в минуту, пока приложение на экране. Ошибка связи прежнего ответа не стирает. */
+    suspend fun refreshSharing() {
+        val client = client ?: return
+        val channel = client.channel ?: return
+        if (offline) return
+        try {
+            val status = channel.sharingStatus()
+            if (this.client === client) sharing = status
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is SharingException && e.code == SharingException.Code.Unsupported && this.client === client) sharing = null
+        }
+    }
+
+    /** Возвращает false, если список получить не удалось: прежний остаётся. */
+    suspend fun loadShares(): Boolean {
+        val client = client ?: return false
+        val list = quietly { client.channel?.shares() } ?: return false
+        if (this.client !== client) return false
+        shares = list
+        return true
+    }
+
+    suspend fun loadImports(): Boolean {
+        val client = client ?: return false
+        val reply = quietly { client.channel?.musicImports() } ?: return false
+        if (this.client !== client) return false
+        imports = reply.imports
+        reply.libraries?.let { importLibraries = it }
+        return true
+    }
+
     /** «Показать альбом» из плеера. */
     suspend fun showAlbum(song: Song) {
         val id = song.albumId ?: return
@@ -1054,6 +1118,7 @@ class AppModel private constructor(private val context: Application) {
         reachabilityTask = scope.launch {
             while (isActive) {
                 checkServer()
+                refreshSharing()
                 delay(if (serverReachable) 60.seconds else 6.seconds)
             }
         }

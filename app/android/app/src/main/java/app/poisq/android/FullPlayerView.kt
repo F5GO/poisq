@@ -257,7 +257,7 @@ private fun MoreMenu(player: Player, onEqualizer: () -> Unit) {
                             MenuItem(if (rating == 0) stringResource(R.string.rate) else "★".repeat(rating), if (rating == 0) R.drawable.ic_star else R.drawable.ic_star_filled) { page = MorePage.Rating }
                             MenuItem(stringResource(R.string.add_to_playlist_2), R.drawable.ic_playlist_add) { run { model.playlistTarget = PlaylistTarget(listOf(song)) } }
                         }
-                        MenuItem(stringResource(R.string.share), R.drawable.ic_share) { run { model.scope.launch { model.share(song) } } }
+                        ShareMenuItem({ open = false }) { SendTarget(song) }
                         if (model.isDownloaded(song)) MenuItem(stringResource(R.string.remove_download), R.drawable.ic_delete) { run { model.removeDownloads(listOf(song)) } }
                         else if (!model.offline) MenuItem(stringResource(R.string.download), R.drawable.ic_download) { run { model.download(listOf(song)) } }
                         if (song.albumId != null) MenuItem(stringResource(R.string.show_album), R.drawable.ic_album) { run { model.scope.launch { model.showAlbum(song) } } }

@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Ход загрузок в шторке. Плеер в шторке этого разрешения не требует. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Подтверждение владельца, когда администратор разрешает чужую просьбу добавить музыку. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application
         android:name=".PoisqApplication"
