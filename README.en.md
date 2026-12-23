@@ -108,6 +108,9 @@ services:
   navidrome:
     image: deluan/navidrome:latest
     container_name: navidrome
+    user: "1000:1000" # UID:GID of the music owner
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
     restart: unless-stopped
     environment:
       ND_SCANSCHEDULE: "15m"
@@ -116,7 +119,7 @@ services:
       ND_BASEURL: ""
     volumes:
       - /path/to/your/music:/music:ro
-      - navidrome_data:/data
+      - ./data:/data
     # The Navidrome port is not published: only poisq talks to it. At home use the poisq home port (:4536).
     # ports:
     #   - "4533:4533"
@@ -125,6 +128,11 @@ services:
   poisq:
     image: ghcr.io/f5go/poisq:latest
     container_name: poisq
+    user: "1000:1000"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp:size=256m,mode=1777"]
     restart: unless-stopped
     depends_on:
       - navidrome
@@ -143,20 +151,27 @@ services:
       LAN_LISTEN_ADDR: ":4536"
       NAVIDROME_URL: "http://navidrome:4533"
       NAVIDROME_DB_PATH: "/data/navidrome.db"
-      POISQ_DB_PATH: "/data/poisq.db"
+      POISQ_DB_PATH: "/config/poisq.db"
+      ALIASES_FILE: "/config/aliases.json"
       MUSIC_PATH: "/music"
-      # The master key is created automatically in /data/.poisq_master_key. If you already set POISQ_SECRET_KEY, keep its value
+      # The master key is created automatically in /config/.poisq_master_key. If you already set POISQ_SECRET_KEY, keep its value
       SYNC_INTERVAL: "2m"
       LOG_LEVEL: "info"
     volumes:
-      - navidrome_data:/data
+      - ./data:/data
+      - ./poisq-data:/config # poisq database and keys; Navidrome can't see them
       - /path/to/your/music:/music:rw
-
-volumes:
-  navidrome_data:
 ```
 
 ### 2. Start the containers
+
+Create the data folders first and hand them to the user from `user:`:
+
+```bash
+mkdir -p data poisq-data && sudo chown 1000:1000 data poisq-data && sudo chmod 700 poisq-data
+```
+
+A service doesn't start after an update? [How to fix it](docs/en/operate/update.md#if-a-service-doesnt-start-after-an-update).
 
 ```bash
 docker compose up -d

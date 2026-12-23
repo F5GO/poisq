@@ -1,8 +1,8 @@
 # Что сохранять в резервной копии?
 
-Всё состояние стека лежит в папке `data` рядом с `docker-compose.yml`. Музыку вы бэкапите своим обычным способом.
+Всё состояние стека лежит в папках `data` (Navidrome) и `poisq-data` (poisq) рядом с `docker-compose.yml`. Музыку вы бэкапите своим обычным способом.
 
-## Что лежит в `data`
+## Что в них лежит
 
 | Файл или папка | Чьё | Что внутри | Если потерять |
 |---|---|---|---|
@@ -17,6 +17,10 @@
 Храните их там же, где пароли: не в публичном репозитории и не в открытом облаке. Вместо файла мастер-ключа можно задать ключ через переменную `POISQ_SECRET_KEY` и хранить его в менеджере паролей.
 :::
 
+::: info Старая схема
+Если папки `poisq-data` нет, файлы poisq лежат в `data` вместе с базой Navidrome: уберите `poisq-data` из команды ниже.
+:::
+
 ## Как сделать копию
 
 Базы работают в режиме WAL, поэтому самый простой и надёжный способ — остановить стек на минуту:
@@ -24,7 +28,7 @@
 ```bash
 cd ~/poisq
 docker compose stop
-(umask 077 && tar czf ~/poisq-backup-$(date +%F).tar.gz data --exclude=data/cache)   # архив с ключами читаете только вы
+(umask 077 && sudo tar czf ~/poisq-backup-$(date +%F).tar.gz data poisq-data --exclude=data/cache)   # архив с ключами читаете только вы
 docker compose start
 ```
 
@@ -33,7 +37,7 @@ docker compose start
 ```bash
 cd ~/poisq
 docker compose down
-tar xzf ~/poisq-backup-YYYY-MM-DD.tar.gz
+sudo tar xzpf ~/poisq-backup-YYYY-MM-DD.tar.gz
 docker compose up -d
 ```
 

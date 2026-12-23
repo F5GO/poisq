@@ -74,6 +74,14 @@ func main() {
 	aliasMgr := search.NewAliasManager(cfg.AliasesFile, cfg.AliasesSyncURL, dict)
 
 	// 3. Инициализация собственной базы данных poisq.db и контуров безопасности
+	if warning, err := config.CheckStorage(cfg.PoisqDBPath, cfg.NavidromeDBPath); err != nil {
+		log.Fatalf("[FATAL] Хранилище poisq: %v", err)
+	} else if warning != "" {
+		logger.Warn("[SECURITY] %s", warning)
+	}
+	if os.Geteuid() == 0 {
+		logger.Warn("[SECURITY] poisq работает от root: задайте user: в docker-compose.yml")
+	}
 	poisqDB, err := db.OpenPoisqDatabase(cfg.PoisqDBPath)
 	if err != nil {
 		log.Fatalf("[FATAL] Не удалось открыть собственную БД poisq.db (%s): %v", cfg.PoisqDBPath, err)

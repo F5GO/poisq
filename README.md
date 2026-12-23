@@ -108,6 +108,9 @@ services:
   navidrome:
     image: deluan/navidrome:latest
     container_name: navidrome
+    user: "1000:1000" # UID:GID владельца папки с музыкой
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
     restart: unless-stopped
     environment:
       ND_SCANSCHEDULE: "15m"
@@ -116,7 +119,7 @@ services:
       ND_BASEURL: ""
     volumes:
       - /path/to/your/music:/music:ro
-      - navidrome_data:/data
+      - ./data:/data
     # Порт Navidrome не публикуется: к нему ходит только poisq. Дома — через домашний порт poisq (:4536).
     # ports:
     #   - "4533:4533"
@@ -125,6 +128,11 @@ services:
   poisq:
     image: ghcr.io/f5go/poisq:latest
     container_name: poisq
+    user: "1000:1000"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp:size=256m,mode=1777"]
     restart: unless-stopped
     depends_on:
       - navidrome
@@ -143,20 +151,27 @@ services:
       LAN_LISTEN_ADDR: ":4536"
       NAVIDROME_URL: "http://navidrome:4533"
       NAVIDROME_DB_PATH: "/data/navidrome.db"
-      POISQ_DB_PATH: "/data/poisq.db"
+      POISQ_DB_PATH: "/config/poisq.db"
+      ALIASES_FILE: "/config/aliases.json"
       MUSIC_PATH: "/music"
-      # Мастер-ключ создаётся сам в /data/.poisq_master_key. Если вы уже задавали POISQ_SECRET_KEY, оставьте прежнее значение
+      # Мастер-ключ создаётся сам в /config/.poisq_master_key. Если вы уже задавали POISQ_SECRET_KEY, оставьте прежнее значение
       SYNC_INTERVAL: "2m"
       LOG_LEVEL: "info"
     volumes:
-      - navidrome_data:/data
+      - ./data:/data
+      - ./poisq-data:/config # база и ключи poisq; Navidrome их не видит
       - /path/to/your/music:/music:rw
-
-volumes:
-  navidrome_data:
 ```
 
 ### 2. Запуск контейнеров
+
+Сначала создайте папки данных и отдайте их пользователю из `user:`:
+
+```bash
+mkdir -p data poisq-data && sudo chown 1000:1000 data poisq-data && sudo chmod 700 poisq-data
+```
+
+Сервис не запускается после обновления? [Как исправить](docs/operate/update.md#если-после-обновления-сервис-не-запускается).
 
 ```bash
 docker compose up -d

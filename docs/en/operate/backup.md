@@ -1,8 +1,8 @@
 # What should I back up?
 
-All of the stack's state lives in the `data` folder next to `docker-compose.yml`. Back up your music the way you usually do.
+All of the stack's state lives in the `data` (Navidrome) and `poisq-data` (poisq) folders next to `docker-compose.yml`. Back up your music the way you usually do.
 
-## What's in `data`
+## What's in them
 
 | File or folder | Owner | Contents | If lost |
 |---|---|---|---|
@@ -17,6 +17,10 @@ All of the stack's state lives in the `data` folder next to `docker-compose.yml`
 Store them where you keep passwords: not in a public repository and not in an unencrypted cloud. Instead of the master key file, you can set the key through the `POISQ_SECRET_KEY` variable and keep it in a password manager.
 :::
 
+::: info Old layout
+If there is no `poisq-data` folder, the poisq files are in `data` together with the Navidrome database: drop `poisq-data` from the command below.
+:::
+
 ## How to make a backup
 
 The databases run in WAL mode, so the simplest and most reliable way is to stop the stack for a minute:
@@ -24,7 +28,7 @@ The databases run in WAL mode, so the simplest and most reliable way is to stop 
 ```bash
 cd ~/poisq
 docker compose stop
-(umask 077 && tar czf ~/poisq-backup-$(date +%F).tar.gz data --exclude=data/cache)   # the archive holds keys: readable only by you
+(umask 077 && sudo tar czf ~/poisq-backup-$(date +%F).tar.gz data poisq-data --exclude=data/cache)   # the archive holds keys: readable only by you
 docker compose start
 ```
 
@@ -33,7 +37,7 @@ docker compose start
 ```bash
 cd ~/poisq
 docker compose down
-tar xzf ~/poisq-backup-YYYY-MM-DD.tar.gz
+sudo tar xzpf ~/poisq-backup-YYYY-MM-DD.tar.gz
 docker compose up -d
 ```
 

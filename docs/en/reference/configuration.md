@@ -13,7 +13,7 @@ Loaded in `internal/config/config.go`:
 | `LAN_LISTEN_ADDR` | *(empty: disabled)* | Home port of the transparent proxy, for example `:4536`: regular Subsonic clients and the Navidrome web UI on the home network. Answers only private and VPN addresses. Don't forward it to the internet. |
 | `NAVIDROME_URL` | `http://navidrome:4533` | URL of the upstream Navidrome (`http://` or `https://`). |
 | `NAVIDROME_DB_PATH` | `/data/navidrome.db` | Path to Navidrome's SQLite database (opened for reading). |
-| `POISQ_DB_PATH` | `/data/poisq.db` | Path to poisq's own SQLite database. |
+| `POISQ_DB_PATH` | `/data/poisq.db` | Path to poisq's own SQLite database; keys are stored next to it. A folder separate from Navidrome is recommended: `/config/poisq.db`. |
 | `MUSIC_PATH` | `/music` | Library root for `PathGuard`, the scanner, LRC and the tagger. |
 | `POISQ_SECRET_KEY` | *(empty)* | Master key for encrypting `api_keys` (AES-256-GCM). If unset, a `.poisq_master_key` file (`0600`) is created automatically next to `POISQ_DB_PATH`. |
 | `SYNC_INTERVAL` | `2m` | How often the search dictionary and track catalog are synced with `navidrome.db`. |

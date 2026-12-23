@@ -1,11 +1,17 @@
 # Конфигурация Docker Compose для совместного развертывания Navidrome и poisq
-# с общим доступом к базе данных (/data) и папке медиатеки (/music).
+# с общим доступом к базе Navidrome (/data) и папке медиатеки (/music).
+#
+# Перед первым запуском создайте папки данных и отдайте их пользователю из строк user: (UID:GID владельца музыки):
+#   mkdir -p data poisq-data && sudo chown 1000:1000 data poisq-data && sudo chmod 700 poisq-data
+# Сервис не запускается после обновления или Navidrome пуст? docs/operate/update.md, «Если после обновления сервис не запускается».
 services:
   # Официальный музыкальный сервер Navidrome
   navidrome:
     image: deluan/navidrome:latest
     container_name: navidrome
-    # user: 1000:1000 # Опционально: укажите UID:GID владельца папки с музыкой
+    user: "1000:1000" # UID:GID владельца папки с музыкой
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
     restart: unless-stopped
     environment:
       ND_SCANSCHEDULE: "15m"
@@ -14,7 +20,7 @@ services:
       ND_BASEURL: ""
     volumes:
       - /path/to/your/music:/music:ro # Navidrome читает теги, обложки и .lrc файлы из /music
-      - navidrome_data:/data
+      - ./data:/data
     # Порт Navidrome не публикуется: к нему ходит только poisq по docker-сети. Дома обычные клиенты и веб-интерфейс
     # Navidrome доступны через домашний порт poisq (:4536). Опубликуйте 4533 снова, только если нужен прямой доступ.
     # ports:
@@ -24,7 +30,11 @@ services:
   poisq:
     image: ghcr.io/f5go/poisq:latest
     container_name: poisq
+    user: "1000:1000" # тот же пользователь, что у Navidrome; должен уметь писать в папку с музыкой
     security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true # образ не меняется; запись — только в тома ниже и во временную папку
+    tmpfs: ["/tmp:size=256m,mode=1777"]
     restart: unless-stopped
     depends_on:
       - navidrome
@@ -43,7 +53,8 @@ services:
       LAN_LISTEN_ADDR: ":4536"
       NAVIDROME_URL: "http://navidrome:4533"
       NAVIDROME_DB_PATH: "/data/navidrome.db"
-      POISQ_DB_PATH: "/data/poisq.db"
+      POISQ_DB_PATH: "/config/poisq.db"
+      ALIASES_FILE: "/config/aliases.json"
       MUSIC_PATH: "/music"
       SYNC_INTERVAL: "2m"
       LOG_LEVEL: "info"
@@ -61,8 +72,10 @@ services:
       # ALIGNER_TOKEN: "change-me"        # если задан и у сервиса
       # ALIGNER_MUSIC_PATH: "/music"      # только если путь к медиатеке в сервисе другой
     volumes:
-      # Общий том данных с Navidrome для доступа к navidrome.db (WAL) и хранения poisq.db
-      - navidrome_data:/data
+      # Папка данных Navidrome: poisq читает navidrome.db (режим WAL требует права записи)
+      - ./data:/data
+      # База и ключи poisq. Navidrome эту папку не видит — не подключайте её к другим сервисам
+      - ./poisq-data:/config
       # Доступ к папке с музыкой для атомарной записи .lrc, cover.jpg и тегов по стандарту Picard (Staging)
       - /path/to/your/music:/music:rw
 
@@ -84,5 +97,4 @@ services:
       - aligner_cache:/cache            # модели, вокальные стемы, результаты
 
 volumes:
-  navidrome_data:
   aligner_cache:

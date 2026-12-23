@@ -43,4 +43,4 @@ Don't publish the token or share it with anyone. If it leaks, sign out of all de
 
 ## Key security
 
-Keys are stored in the database encrypted (AES-256-GCM); Studio shows only a mask. The encryption key is the `data/.poisq_master_key` file or the `POISQ_SECRET_KEY` variable. Keep it with your backup; see [Backups](/en/operate/backup).
+Keys are stored in the database encrypted (AES-256-GCM); Studio shows only a mask. The encryption key is the `poisq-data/.poisq_master_key` file or the `POISQ_SECRET_KEY` variable. Keep it with your backup; see [Backups](/en/operate/backup).

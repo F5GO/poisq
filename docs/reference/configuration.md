@@ -13,7 +13,7 @@
 | `LAN_LISTEN_ADDR` | *(пусто — выключен)* | Домашний порт прозрачного прокси, например `:4536`: обычные Subsonic-клиенты и веб-интерфейс Navidrome в домашней сети. Отвечает только частным и VPN-адресам. Не пробрасывайте его в интернет. |
 | `NAVIDROME_URL` | `http://navidrome:4533` | URL вышестоящего Navidrome (`http://` или `https://`). |
 | `NAVIDROME_DB_PATH` | `/data/navidrome.db` | Путь к SQLite-базе Navidrome (открывается для чтения). |
-| `POISQ_DB_PATH` | `/data/poisq.db` | Путь к собственной SQLite-базе `poisq`. |
+| `POISQ_DB_PATH` | `/data/poisq.db` | Путь к собственной SQLite-базе `poisq`; рядом хранятся ключи. Рекомендуется отдельная от Navidrome папка: `/config/poisq.db`. |
 | `MUSIC_PATH` | `/music` | Корень медиатеки для `PathGuard`, сканера, LRC и теггера. |
 | `POISQ_SECRET_KEY` | *(пусто)* | Мастер-ключ шифрования `api_keys` (AES-256-GCM). Если не задан, автоматически создаётся файл `.poisq_master_key` (`0600`) рядом с `POISQ_DB_PATH`. |
 | `SYNC_INTERVAL` | `2m` | Периодичность синхронизации словаря и каталога треков с `navidrome.db`. |

@@ -36,13 +36,13 @@ Lyrics are served to clients by **Navidrome** itself: `poisq` atomically writes 
              │ HTTP                 │ SQLite (WAL)          │ Read / Write
              ▼                      ▼                       ▼
      Navidrome (:4533)     /data/navidrome.db (RO)       /music
-                           /data/poisq.db     (RW)    (.lrc, cover.jpg, tags)
+                           /config/poisq.db   (RW)    (.lrc, cover.jpg, tags)
 ```
 
 ## How data is handled
 
 - **`/data/navidrome.db`** is read-only: the service reads the dictionary of artists, albums and tracks for fast search (`db.LoadLibraryVocabulary`), syncs the track list (`metadata.LibraryScanner.SyncFromNavidromeDB`), checks that artists exist for biographies and gets file paths for Cast. At startup, `db.RemoveLegacyEnrichment` runs once to remove the obsolete `_poisq_enrichment` table and old `[poisq:`/`[ndss:` insertions, if they're left over from earlier versions.
-- **`/data/poisq.db`** is the service's own SQLite database (WAL, `foreign_keys=ON`), which stores the track index, the `lyrics_jobs` queue, the provider cache, Staging proposals, encrypted API keys, alignment confidence, Cast settings and the entire biography subsystem.
+- **`/config/poisq.db`** is the service's own SQLite database (WAL, `foreign_keys=ON`), which stores the track index, the `lyrics_jobs` queue, the provider cache, Staging proposals, encrypted API keys, alignment confidence, Cast settings and the entire biography subsystem.
 - **`/music`** is the shared volume with audio files. Writes (`.lrc`, `cover.jpg`, tag rewrites) always pass through `security.PathGuard` and go through a temporary `.poisq_tmp_*` file with an atomic `os.Rename`.
 
 ## Background processes at startup
