@@ -28,7 +28,7 @@
 ```bash
 cd ~/poisq
 docker compose stop
-(umask 077 && sudo tar czf ~/poisq-backup-$(date +%F).tar.gz data poisq-data --exclude=data/cache)   # архив с ключами читаете только вы
+(umask 077 && sudo tar czf ~/poisq-backup-$(date +%F).tar.gz --exclude=data/cache data poisq-data)   # архив с ключами читаете только вы
 docker compose start
 ```
 

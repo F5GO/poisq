@@ -28,7 +28,7 @@ The databases run in WAL mode, so the simplest and most reliable way is to stop 
 ```bash
 cd ~/poisq
 docker compose stop
-(umask 077 && sudo tar czf ~/poisq-backup-$(date +%F).tar.gz data poisq-data --exclude=data/cache)   # the archive holds keys: readable only by you
+(umask 077 && sudo tar czf ~/poisq-backup-$(date +%F).tar.gz --exclude=data/cache data poisq-data)   # the archive holds keys: readable only by you
 docker compose start
 ```
 
