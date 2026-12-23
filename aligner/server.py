@@ -311,8 +311,20 @@ class Server(ThreadingHTTPServer):
             self.slots.release()
 
 
+def unwritable_dirs(cache):
+    """Папки кэша, куда текущий пользователь не может писать (например, после прежних запусков от root)."""
+    dirs = [cache] + [os.path.join(cache, name) for name in ("work", "jobs", "hf", "torch")]
+    return [d for d in dirs if os.path.isdir(d) and not os.access(d, os.W_OK | os.X_OK)]
+
+
 def main():
     cache = os.environ.get("ALIGNER_CACHE_DIR", "/cache")
+    if os.geteuid() == 0:
+        print("[SECURITY] poisq-aligner работает от root: задайте user: в docker-compose.yml", flush=True)
+    blocked = unwritable_dirs(cache)
+    if blocked:
+        sys.exit("[FATAL] нет прав на запись (UID %d): %s. Отдайте папку кэша пользователю из строки user: — см. aligner/README.md"
+                 % (os.geteuid(), ", ".join(blocked)))
     rn = runner_mod.Runner(
         cache_dir=cache,
         music_root=os.environ.get("MUSIC_ROOT", "/music"),

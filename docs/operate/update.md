@@ -49,6 +49,14 @@ docker compose up -d
 
 Если команда ответила `already exists`, а poisq успел создать пустую базу, уберите её в сторону (`mv poisq-data poisq-data.old`) и повторите.
 
+**`aligner` пишет `[FATAL] нет прав на запись`.** Отдайте ему кэш прежних запусков:
+
+```bash
+docker compose --profile aligner stop aligner
+docker compose --profile aligner run --rm --cap-add CHOWN --user 0:0 aligner chown -R 1000:1000 /cache
+docker compose --profile aligner up -d aligner
+```
+
 ## Откат
 
 Если новая версия повела себя не так, верните прежний образ по его digest из журнала `docker compose pull` или из истории пакета на GitHub и восстановите `data` и `poisq-data` из резервной копии:

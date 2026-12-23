@@ -16,7 +16,7 @@ For more detail, set `LOG_LEVEL: "debug"` for poisq and restart it. Remember to 
 | Navidrome crashes with `unable to open database file` | The user from `user:` can't write to `data` | `sudo chown -R <UID>:<GID> data` |
 | Navidrome is empty, the log says `open /music: permission denied` | No permission to read the music | Grant access to the user from `user:` or run `chmod -R a+rX` |
 | poisq doesn't start, error about `NAVIDROME_URL` | The address lacks `http://` or `https://` | `NAVIDROME_URL: "http://navidrome:4533"` |
-| After an update: `[FATAL] Хранилище poisq` or an empty Navidrome | The new `docker-compose.yml` with old data | [Move the data](./update#if-a-service-doesn-t-start-after-an-update) |
+| After an update: `[FATAL] Хранилище poisq`, `[FATAL] нет прав на запись` or an empty Navidrome | The new `docker-compose.yml` with old data | [Move the data](./update#if-a-service-doesn-t-start-after-an-update) |
 | poisq can't see `navidrome.db` | The services use different data folders | Both need `./data:/data` |
 
 ## Studio

@@ -16,7 +16,7 @@ docker compose logs --tail=200 navidrome
 | Navidrome падает с `unable to open database file` | Пользователь из `user:` не может писать в `data` | `sudo chown -R <UID>:<GID> data` |
 | Navidrome пустой, в журнале `open /music: permission denied` | Нет прав на чтение музыки | Выдайте права пользователю из `user:` или `chmod -R a+rX` |
 | poisq не стартует, ошибка про `NAVIDROME_URL` | Адрес без `http://` или `https://` | `NAVIDROME_URL: "http://navidrome:4533"` |
-| После обновления: `[FATAL] Хранилище poisq` или пустой Navidrome | Новый `docker-compose.yml` поверх старых данных | [Перенесите данные](./update#если-после-обновления-сервис-не-запускается) |
+| После обновления: `[FATAL] Хранилище poisq`, `[FATAL] нет прав на запись` или пустой Navidrome | Новый `docker-compose.yml` поверх старых данных | [Перенесите данные](./update#если-после-обновления-сервис-не-запускается) |
 | poisq не видит `navidrome.db` | У сервисов разные папки данных | У обоих `./data:/data` |
 
 ## Studio

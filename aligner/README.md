@@ -43,6 +43,9 @@ ALIGNER_URL: "http://aligner:4540"
 Нужен ключ **Groq** (в Studio, «Настройки → Сервисы и ключи»): Whisper работает через Groq Cloud. Ключ берётся из пула poisq
 и передаётся сервису на время задачи; сервис его не хранит.
 
+Сервис работает от обычного пользователя (`user:` в compose), без Linux capabilities и с файловой системой только для
+чтения; пишет лишь в `/cache`.
+
 Первый запуск скачивает модели (~4 ГБ: Demucs, Qwen3-ForcedAligner, MMS_FA) в том `/cache`, дальше они берутся оттуда.
 
 ## Что ожидать
@@ -107,4 +110,6 @@ cd aligner && python -m unittest discover -s tests   # тесты сервиса
 - **poisq пишет «сервис выравнивания недоступен»** — проверьте `ALIGNER_URL`, `docker compose --profile aligner ps`
   и `curl http://aligner:4540/healthz` из контейнера poisq. Пока сервис недоступен, poisq использует прежний
   облачный режим (Groq Whisper + Gemini).
+- **`[FATAL] нет прав на запись`** — кэш остался от прежних запусков от root. Остановите сервис и выполните
+  `docker compose --profile aligner run --rm --cap-add CHOWN --user 0:0 aligner chown -R 1000:1000 /cache`.
 - **Задача «ожидает лимит Groq»** — исчерпана квота аудио-секунд; добавьте ещё ключи Groq или подождите.

@@ -30,6 +30,11 @@
   aligner:
     image: ghcr.io/f5go/poisq-aligner:latest
     container_name: poisq-aligner
+    user: "1000:1000"           # тот же пользователь, что у poisq; должен уметь читать музыку
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp:size=256m,mode=1777"]
     profiles: ["aligner"]
     init: true
     restart: unless-stopped
@@ -53,6 +58,12 @@
 ```
 
 ### 3. Запустите с профилем
+
+Сначала создайте папку кэша и отдайте её пользователю из строки `user:`:
+
+```bash
+mkdir -p aligner-cache && sudo chown 1000:1000 aligner-cache
+```
 
 ```bash
 docker compose --profile aligner up -d

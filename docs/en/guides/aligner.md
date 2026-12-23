@@ -30,6 +30,11 @@ If the service is off or unreachable, poisq falls back to cloud mode on its own.
   aligner:
     image: ghcr.io/f5go/poisq-aligner:latest
     container_name: poisq-aligner
+    user: "1000:1000"           # the same user as poisq; must be able to read the music
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp:size=256m,mode=1777"]
     profiles: ["aligner"]
     init: true
     restart: unless-stopped
@@ -53,6 +58,12 @@ Add the variable to the `poisq` service:
 ```
 
 ### 3. Start with the profile
+
+First create the cache folder and give it to the user from the `user:` line:
+
+```bash
+mkdir -p aligner-cache && sudo chown 1000:1000 aligner-cache
+```
 
 ```bash
 docker compose --profile aligner up -d

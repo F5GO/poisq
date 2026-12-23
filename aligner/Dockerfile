@@ -15,8 +15,12 @@ RUN pip install --no-cache-dir -q numpy torch torchaudio --index-url https://dow
     && pip install --no-cache-dir -q demucs soundfile qwen-asr requests \
     && (pip uninstall -y -q torchvision || true)
 
+# Сервис рассчитан на запуск от обычного пользователя с любым UID (user: в docker-compose.yml) и файловую систему
+# только для чтения: пишет лишь в /cache. HOME там же, потому что библиотеки (numba и др.) хранят свой кэш в ~/.cache.
+# Права 1777 получает новый пустой том, поэтому его не нужно отдавать пользователю вручную.
 # Модели (Demucs, Qwen3-ForcedAligner, MMS_FA) скачиваются при первом запуске в том /cache и дальше берутся оттуда
-ENV HF_HOME=/cache/hf \
+ENV HOME=/cache \
+    HF_HOME=/cache/hf \
     TORCH_HOME=/cache/torch \
     ALIGNER_CACHE_DIR=/cache \
     MUSIC_ROOT=/music \
@@ -27,6 +31,7 @@ WORKDIR /app
 COPY tools/aligneval/aligneval.py /app/aligneval.py
 COPY aligner/confidence.py aligner/runner.py aligner/server.py /app/
 
+RUN mkdir -p /cache && chmod 1777 /cache
 VOLUME ["/cache"]
 EXPOSE 4540
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
