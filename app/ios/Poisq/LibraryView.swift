@@ -170,7 +170,7 @@ private struct AlbumsListView: View {
     /// Номер загрузки: страница прежней сортировки или медиатеки в новый список не попадает.
     @State private var generation = 0
     private let pageSize = 60
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
+    private let columns = [GridItem(.adaptive(minimum: 160), spacing: 14)]
 
     var body: some View {
         ScrollView {

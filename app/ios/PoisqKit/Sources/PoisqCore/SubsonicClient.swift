@@ -209,14 +209,15 @@ public final class SubsonicClient: Sendable {
 
     /// Спрашивает сервер до отправки токена и пароля, принимает ли он обычный вход. Имя отправляется,
     /// только если сервер ответил, что это зависит от аккаунта. Итог запоминается в `PlainAccessGate`.
+    /// Без имени (форма входа ещё не заполнена) узнаём только общий режим сервера и ничего не запоминаем.
     public func plainSignInPolicy() async throws -> PlainSignInPolicy {
         guard channel == nil else { return .unknown }
         let origin = baseURL
         var hint = try await secureHint(origin, named: false)
-        if hint == "accounts" { hint = try await secureHint(origin, named: true) }
+        if hint == "accounts" { hint = username.isEmpty ? nil : try await secureHint(origin, named: true) }
         guard let hint else { return .unknown }
         let required = hint == "required"
-        gate.record(origin, user: username, refused: required)
+        if !username.isEmpty { gate.record(origin, user: username, refused: required) }
         return required ? .secureRequired : .allowed
     }
 

@@ -1,6 +1,7 @@
 package app.poisq.android
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -10,6 +11,7 @@ import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.media3.common.util.NotificationUtil
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.exoplayer.offline.DefaultDownloadIndex
@@ -102,6 +104,9 @@ class DownloadManager(
     /** Метаданные загружаемых треков; те же данные лежат в очереди системы загрузок и переживают перезапуск. */
     private val pending = HashMap<String, Pending>()
 
+    /** Скачанное с начала текущей пачки: о ней одно уведомление, когда всё закончится. */
+    private var completed: List<Song> = emptyList()
+
     @Serializable
     internal data class Pending(val song: Song, val qualityKbps: Int, @Serializable(UuidSerializer::class) val serverId: UUID) {
         val quality: StreamQuality get() = StreamQuality.fromRaw(qualityKbps) ?: StreamQuality.Original
@@ -191,6 +196,7 @@ class DownloadManager(
         // Занято = уже скачанное + то, что скачивается сейчас (по размеру из метаданных сервера).
         var used = totalBytes() + active.keys.sumOf { key -> pending[key]?.let { estimatedSize(it.song, it.quality) } ?: 0L }
         var skipped = 0
+        if (active.isEmpty()) completed = emptyList()
         for (song in songs) {
             val item = Pending(song, quality.raw, serverId)
             if (item.key in tracks || item.key in active) continue
@@ -251,12 +257,23 @@ class DownloadManager(
         active = active - item.key
         pending.remove(item.key)
         saveIndex()
+        completed = completed + item.song
+        notifyCompleted()
+    }
+
+    /**
+     * «Загрузка завершена» — когда вся пачка скачана. Трек из кеша готов мгновенно и мимо сервиса, поэтому ход загрузки
+     * в шторке увидеть не успеть. Без разрешения система уведомление не покажет: после ответа пользователя зовём ещё раз.
+     */
+    fun notifyCompleted() {
+        if (active.isEmpty() && completed.isNotEmpty()) TrackDownloadService.showCompleted(context, completed)
     }
 
     private fun failed(key: String) {
         active = active - key
         pending.remove(key)
         failedKeys = failedKeys + key
+        notifyCompleted()
     }
 
     /** Куда кладётся загруженный трек: путь относительно папки загрузок и полный адрес. */
@@ -394,12 +411,27 @@ class TrackDownloadService : DownloadService(NOTIFICATION_ID, DEFAULT_FOREGROUND
     override fun getScheduler(): Scheduler? = null
 
     override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        return DownloadNotificationHelper(this, CHANNEL).buildProgressNotification(this, R.drawable.ic_download, open, null, downloads, notMetRequirements)
+        val progress = DownloadNotificationHelper(this, CHANNEL).buildProgressNotification(this, R.drawable.ic_download, open(this), null, downloads, notMetRequirements)
+        // Иначе система придерживает уведомление сервиса до 10 секунд, а песня скачивается быстрее.
+        return Notification.Builder.recoverBuilder(this, progress).setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE).build()
     }
 
-    private companion object {
-        const val NOTIFICATION_ID = 2
-        const val CHANNEL = "downloads"
+    companion object {
+        private const val NOTIFICATION_ID = 2
+        private const val COMPLETED_ID = 3
+        private const val CHANNEL = "downloads"
+
+        private fun open(context: Context) = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+        internal fun showCompleted(context: Context, songs: List<Song>) {
+            // Сервис мог ещё ни разу не запускаться, а канал создаёт он.
+            NotificationUtil.createNotificationChannel(context, CHANNEL, R.string.downloads, 0, NotificationUtil.IMPORTANCE_LOW)
+            val text = songs.singleOrNull()?.title ?: context.resources.getQuantityString(R.plurals.x_songs, songs.size, songs.size)
+            context.getSystemService(NotificationManager::class.java).notify(
+                COMPLETED_ID,
+                Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_download).setContentTitle(context.getString(R.string.download_complete))
+                    .setContentText(text).setContentIntent(open(context)).setAutoCancel(true).build(),
+            )
+        }
     }
 }

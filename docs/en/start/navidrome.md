@@ -28,6 +28,10 @@ id -g
 sudo chown -R $(id -u):$(id -g) ~/poisq/data
 ```
 
+::: warning Logged in as root?
+Then `id -u` returns `0`, and Navidrome will run as root. Take the UID:GID of the music owner or of a regular user, for example `1000:1000`, and use these numbers both in `chown` and in the `user:` line in the next step.
+:::
+
 If the music belongs to a different user (common on a NAS), take the music owner's UID:GID from `ls -n /path/to/your/music` and give the `data` folder to that user.
 
 ## 3. Create `docker-compose.yml`

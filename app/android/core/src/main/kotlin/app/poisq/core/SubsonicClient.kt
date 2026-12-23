@@ -222,15 +222,16 @@ class SubsonicClient private constructor(
     /**
      * Спрашивает сервер до отправки токена и пароля, принимает ли он обычный вход. Имя отправляется,
      * только если сервер ответил, что это зависит от аккаунта. Итог запоминается в [PlainAccessGate].
+     * Без имени (форма входа ещё не заполнена) узнаём только общий режим сервера и ничего не запоминаем.
      */
     suspend fun plainSignInPolicy(): PlainSignInPolicy {
         if (channel != null) return PlainSignInPolicy.Unknown
         val origin = baseUrl
         var hint = secureHint(origin, named = false)
-        if (hint == "accounts") hint = secureHint(origin, named = true)
+        if (hint == "accounts") hint = if (username.isEmpty()) null else secureHint(origin, named = true)
         hint ?: return PlainSignInPolicy.Unknown
         val required = hint == "required"
-        gate.record(origin, username, refused = required)
+        if (username.isNotEmpty()) gate.record(origin, username, refused = required)
         return if (required) PlainSignInPolicy.SecureRequired else PlainSignInPolicy.Allowed
     }
 

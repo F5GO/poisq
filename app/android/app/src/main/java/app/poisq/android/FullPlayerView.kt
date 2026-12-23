@@ -275,7 +275,13 @@ private fun MoreMenu(player: Player, onEqualizer: () -> Unit) {
 }
 
 /** Предыдущий, текущий и следующий трек для листания пальцем: [current] — место текущего в [pages]. */
-class TrackPages(val pages: List<Song>, val current: Int, val state: PagerState)
+class TrackPages(val pages: List<Song>, val current: Int, val state: PagerState) {
+    /** Страница привязана к треку, а не к месту: при сдвиге ленты обложка остаётся той же, без перерисовки. Один трек может стоять с двух сторон. */
+    fun key(page: Int): Any {
+        val id = pages.getOrNull(page)?.id ?: return page
+        return if (pages.take(page).any { it.id == id }) "$id#$page" else id
+    }
+}
 
 /**
  * Листание треков системным HorizontalPager: физика, инерция и отскок — штатные. Общее для обложек большого плеера и мини-плеера.
@@ -291,18 +297,19 @@ fun rememberTrackPages(player: Player, onSwitch: () -> Unit = {}): TrackPages {
     val state = rememberPagerState(current) { count }
     val switched by rememberUpdatedState(onSwitch)
     LaunchedEffect(state, player) {
-        var dragged = false
-        launch { state.interactionSource.interactions.collect { if (it is DragInteraction.Start) dragged = true } }
+        // Трек, который играл, когда палец лёг на ленту: если за время жеста он сменился сам, второй раз не переключаем.
+        var draggedFrom: String? = null
+        launch { state.interactionSource.interactions.collect { if (it is DragInteraction.Start) draggedFrom = player.current?.id } }
         fun index() = if (player.previousSong != null) 1 else 0
         snapshotFlow { listOf(state.isScrollInProgress, state.settledPage, player.current?.id, player.previousSong?.id, count) }.collect {
             // Состояние берём свежее: пока значение шло сюда, палец мог снова лечь на экран.
             if (state.isScrollInProgress) return@collect
             val page = state.settledPage
             if (page != index()) {
-                if (dragged) { switched(); if (page > index()) player.next() else player.playPrevious() }
+                if (draggedFrom != null && draggedFrom == player.current?.id) { switched(); if (page > index()) player.next() else player.playPrevious() }
                 state.requestScrollToPage(index())
             }
-            dragged = false
+            draggedFrom = null
         }
     }
     return TrackPages(pages, current, state)
@@ -316,31 +323,32 @@ private fun CoverPager(player: Player, side: Dp, shared: Modifier, lyricsOnCover
     val pages = track.pages
     val current = track.current
     val pager = track.state
+    // На паузе обложка отступает. Значение одно на все страницы: иначе новая появлялась бы сразу большой, а прежняя догоняла.
+    val rest by animateFloatAsState(if (player.isPlaying || lyricsOnCover) 1f else 0.88f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "pause")
     BoxWithConstraints(Modifier.fillMaxWidth().height(side)) {
         // При повороте и складывании [side] на один проход старше ширины: поле не должно стать отрицательным.
         val margin = ((maxWidth - side) / 2).coerceAtLeast(0.dp)
         HorizontalPager(
             pager, Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = margin), pageSize = PageSize.Fixed(side), pageSpacing = maxOf(margin, 24.dp), /* соседняя обложка видна только при листании */ beyondViewportPageCount = 1,
             // С текстом на обложке жесты отдаём тексту, трек не листается случайно.
-            userScrollEnabled = !lyricsOnCover,
+            userScrollEnabled = !lyricsOnCover, key = track::key,
         ) { page ->
             val song = pages.getOrNull(page) ?: return@HorizontalPager
             val isCurrent = page == current
-            // На паузе обложка отступает; уходящая уменьшается, приходящая растёт — по ходу пальца.
-            val rest by animateFloatAsState(if (player.isPlaying || lyricsOnCover) 1f else 0.88f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "pause")
             val blur by animateDpAsState(if (isCurrent && lyricsOnCover) 24.dp else 0.dp, MaterialTheme.motionScheme.slowEffectsSpec(), label = "blur")
             val shape = RoundedCornerShape(28.dp)
-            Box(
-                Modifier.size(side).graphicsLayer {
-                    val away = abs(pager.currentPage - page + pager.currentPageOffsetFraction).coerceAtMost(1f)
-                    scaleX = rest * (1 - 0.12f * away)
-                    scaleY = scaleX
-                },
-            ) {
-                Box((if (isCurrent) shared else Modifier).fillMaxSize().shadow(12.dp, shape).clip(shape)) {
+            // Уходящая уменьшается, приходящая растёт — по ходу пальца. Масштаб — внутри общего элемента: во время перехода
+            // он рисуется поверх экрана без слоёв родителя, и снаружи масштаб терялся бы на кадр, а при открытии на паузе — скачком в конце.
+            val scaled = Modifier.graphicsLayer {
+                val away = abs(pager.currentPage - page + pager.currentPageOffsetFraction).coerceAtMost(1f)
+                scaleX = rest * (1 - 0.12f * away)
+                scaleY = scaleX
+            }
+            Box(Modifier.size(side)) {
+                Box((if (isCurrent) shared else Modifier).fillMaxSize().then(scaled).shadow(12.dp, shape).clip(shape)) {
                     CoverArtView(song.coverArt, side, Modifier.then(if (blur > 0.dp) Modifier.blur(blur) else Modifier), radius = 28.dp)
                 }
-                if (isCurrent) androidx.compose.animation.AnimatedVisibility(lyricsOnCover, enter = fadeIn(), exit = fadeOut()) {
+                if (isCurrent) androidx.compose.animation.AnimatedVisibility(lyricsOnCover, scaled, enter = fadeIn(), exit = fadeOut()) {
                     Box(Modifier.fillMaxSize().clip(shape).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))) {
                         LyricsPane(player, lyrics, MaterialTheme.typography.headlineSmall, AppStorage.flag("lyricsBlur", true).value)
                         FilledTonalIconButton(onExpand, Modifier.align(Alignment.TopEnd).padding(8.dp)) { Icon(painterResource(R.drawable.ic_open_in_full), stringResource(R.string.expand_lyrics), Modifier.size(20.dp)) }

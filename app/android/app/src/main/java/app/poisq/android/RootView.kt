@@ -318,7 +318,7 @@ private fun MiniPlayer(player: Player, cover: Modifier, onOpen: () -> Unit) {
         Column {
             Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Свайп влево — следующий трек, вправо — предыдущий.
-                HorizontalPager(track.state, Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
+                HorizontalPager(track.state, Modifier.weight(1f), beyondViewportPageCount = 1, key = track::key) { page ->
                     val song = track.pages.getOrNull(page) ?: return@HorizontalPager
                     val isCurrent = page == track.current
                     Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {

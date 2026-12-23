@@ -11,10 +11,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentType
@@ -27,6 +31,8 @@ import app.poisq.core.SecureChannelException
 import app.poisq.core.SecureServerPairing
 import app.poisq.core.ServerUrl
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -47,8 +53,24 @@ private class SignInForm(startsWithScanner: Boolean) {
     var keyChangeCode by mutableStateOf<String?>(null)
     /** Хосты, чей QR сканировали в этой форме: обычный вход на них не отправляется даже после правки адреса. */
     val scannedHosts = HashSet<String>()
-    /** Сервер наш, с Secure Transport: предлагаем QR до отправки пароля. */
+    /** Сервер наш, с Secure Transport: предлагаем QR до отправки пароля. Относится к введённому адресу. */
     var qrOffer by mutableStateOf<SignInException?>(null)
+    /** Идёт вопрос серверу, нужен ли ключ. */
+    var probe by mutableStateOf<Job?>(null)
+    /** Адрес, о котором сервер уже спрашивали. */
+    var probed = ""
+
+    /** Карточка с ключом: пока он не отсканирован. */
+    val offer: SignInException? get() = qrOffer.takeIf { secure == null }
+    /** Обычный вход сервер не примет: пароль до ключа не спрашиваем. */
+    val needsKey: Boolean get() = offer.let { it != null && it !is SignInException.SecureAvailable }
+
+    fun forgetOffer() {
+        probe?.cancel()
+        probe = null
+        qrOffer = null
+        probed = ""
+    }
 
     val canSubmit: Boolean
         get() = username.isNotEmpty() && password.isNotEmpty() && !isWorking && (secure?.let { it.state == SecureState.Verified } ?: address.isNotEmpty())
@@ -78,6 +100,8 @@ fun SignInView(isSheet: Boolean, startsWithScanner: Boolean = false, onClose: ()
     var showAdvanced by remember { mutableStateOf(false) }
 
     val scroll = rememberScrollState()
+    val offerPlace = remember { BringIntoViewRequester() }
+    LaunchedEffect(form.offer) { if (form.offer != null) offerPlace.bringIntoView() }
     // Ошибка — внизу формы, под клавиатурой её не видно.
     LaunchedEffect(form.errorText) { if (form.errorText != null) { haptic(Haptic.Error); scroll.animateScrollTo(scroll.maxValue) } }
 
@@ -96,6 +120,27 @@ fun SignInView(isSheet: Boolean, startsWithScanner: Boolean = false, onClose: ()
                 SecureState.Failed(SignInException.describe(context, e, s.pairing.origin.host))
             }
         }
+    }
+
+    /**
+     * Спрашивает сервер, нужен ли ключ, когда человек закончил с полем: по недописанному адресу запрос ушёл бы на чужой сервер.
+     * [again] — адрес тот же, но изменилось то, от чего зависит ответ (имя, заголовки).
+     */
+    fun probe(again: Boolean = false) {
+        val address = form.address.trim()
+        if (address.isEmpty() || form.secure != null || form.isWorking || !again && address == form.probed) return
+        form.probe?.cancel()
+        form.probed = address
+        // LAZY: ответ без обращения к сети иначе пришёл бы раньше, чем задача записана в форму.
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val offer = model.secureOffer(address, form.username, form.headers.dictionary)
+            form.probe = null
+            // Карточка раздвинула форму, а с обязательным ключом поля входа и вовсе уйдут: убираем клавиатуру, если имя ещё не набирают.
+            if (offer != null && (offer !is SignInException.SecureAvailable || form.username.isEmpty()) && form.qrOffer == null) focus.clearFocus()
+            form.qrOffer = offer
+        }
+        form.probe = job
+        job.start()
     }
 
     fun startSecure(pairing: SecureServerPairing) {
@@ -125,6 +170,10 @@ fun SignInView(isSheet: Boolean, startsWithScanner: Boolean = false, onClose: ()
         // Обработчик сам проверяет условия: отправка с клавиатуры идёт мимо выключенной кнопки.
         if (!form.canSubmit) return
         focus.clearFocus()
+        // Сервер предложил ключ: без шифрования — только отдельной кнопкой.
+        if (form.offer != null && !allowPlain) { haptic(Haptic.Error); scope.launch { offerPlace.bringIntoView() }; return }
+        form.probe?.cancel()
+        form.probe = null
         form.isWorking = true
         scope.launch {
             try {
@@ -163,21 +212,36 @@ fun SignInView(isSheet: Boolean, startsWithScanner: Boolean = false, onClose: ()
             Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().verticalScroll(scroll).padding(horizontal = 24.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = 480.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!isSheet) Spacer(Modifier.height(32.dp))
                 Icon(painterResource(R.drawable.ic_music_note), contentDescription = null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
                 Text("poisq", style = MaterialTheme.typography.displaySmall)
                 Spacer(Modifier.height(8.dp))
+                var addressFocused by remember { mutableStateOf(false) }
+                var usernameFocused by remember { mutableStateOf(false) }
                 val next = KeyboardOptions(imeAction = ImeAction.Next)
                 val move = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) })
                 FormField(stringResource(R.string.name_optional), form.serverName, icon = R.drawable.ic_label, options = next, actions = move) { form.serverName = it }
-                FormField(stringResource(R.string.server_address), form.address, placeholder = "music.example.com", icon = R.drawable.ic_dns, options = next.copy(keyboardType = KeyboardType.Uri), actions = move) {
+                FormField(stringResource(R.string.server_address), form.address, Modifier.onFocusChanged { if (it.isFocused) addressFocused = true else if (addressFocused) { addressFocused = false; probe() } },
+                    placeholder = "music.example.com", icon = R.drawable.ic_dns, options = next.copy(keyboardType = KeyboardType.Uri), actions = move,
+                    trailing = if (form.probe != null) ({ LoadingIndicator(Modifier.size(24.dp)) }) else if (form.offer != null) ({ Icon(painterResource(R.drawable.ic_lock), contentDescription = null) }) else null) {
+                    if (it != form.address) form.forgetOffer()
                     form.address = it; form.errorText = null
                     // Ручная правка адреса выводит форму из защищённого режима: новый адрес не закреплён QR.
                     if (form.secure != null && it != form.secure?.address) form.secure = null
                 }
-                FormField(stringResource(R.string.username), form.username, Modifier.semantics { contentType = ContentType.Username }, icon = R.drawable.ic_person, options = next, actions = move) { form.username = it; form.errorText = null }
-                FormField(
+                Box(Modifier.bringIntoViewRequester(offerPlace)) { form.offer?.let { SecureOfferCard(it, onScan = { form.showScanner = true }, onPaste = { accept(pastedText(context).orEmpty()) }) } }
+                // Уже введённое имя оставляем: ключ может требоваться только этому аккаунту.
+                if (!form.needsKey || form.username.isNotEmpty()) FormField(stringResource(R.string.username), form.username,
+                    Modifier.semantics { contentType = ContentType.Username }.onFocusChanged {
+                        // Ответ нашего сервера может зависеть от аккаунта.
+                        if (it.isFocused) usernameFocused = true else if (usernameFocused) { usernameFocused = false; if (form.offer != null && form.username.isNotEmpty()) probe(again = true) }
+                    }, icon = R.drawable.ic_person, options = next, actions = move) {
+                        form.username = it; form.errorText = null
+                        // Имя стёрли: отказ этому аккаунту больше не в счёт, иначе поле исчезло бы насовсем.
+                        if (it.isEmpty() && form.needsKey) probe(again = true)
+                    }
+                if (!form.needsKey) FormField(
                     stringResource(R.string.password), form.password, Modifier.semantics { contentType = ContentType.Password }, icon = R.drawable.ic_key, secret = true,
                     options = KeyboardOptions(imeAction = ImeAction.Go), actions = KeyboardActions(onGo = { submit() }),
                 ) { form.password = it; form.errorText = null }
@@ -194,14 +258,19 @@ fun SignInView(isSheet: Boolean, startsWithScanner: Boolean = false, onClose: ()
                 AnimatedVisibility(form.errorText != null) {
                     Text(form.errorText.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                 }
-                Button({ submit() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = form.canSubmit) {
+                if (form.offer == null) Button({ submit() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = form.canSubmit) {
                     if (form.isWorking) LoadingIndicator(Modifier.size(32.dp)) else Text(stringResource(R.string.sign_in), style = MaterialTheme.typography.titleMedium)
+                } else if (!form.needsKey) TextButton(
+                    { submit(allowPlain = true) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = form.canSubmit,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) {
+                    if (form.isWorking) LoadingIndicator(Modifier.size(32.dp)) else Text(stringResource(R.string.sign_in_without_encryption), style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
     }
 
-    if (showAdvanced) ModalBottomSheet({ showAdvanced = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    if (showAdvanced) ModalBottomSheet({ showAdvanced = false; probe(again = true) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).imePadding()) {
             SettingRow(stringResource(R.string.scan_poisq_qr), icon = R.drawable.ic_qr_code_scanner) { showAdvanced = false; form.showScanner = true }
             SettingRow(stringResource(R.string.paste), icon = R.drawable.ic_content_paste) { showAdvanced = false; accept(pastedText(context).orEmpty()) }
@@ -217,20 +286,31 @@ fun SignInView(isSheet: Boolean, startsWithScanner: Boolean = false, onClose: ()
             onDismiss = { form.keyChangeCode = null },
         ) { SecureServerPairing(code)?.let(::startSecure) }
     }
-    form.qrOffer?.let { offer ->
-        val close = { form.qrOffer = null }
-        AlertDialog(
-            onDismissRequest = close,
-            title = { Text(stringResource(R.string.this_server_uses_secure_transport)) },
-            text = { Text(offer.text(context)) },
-            confirmButton = { TextButton({ close(); form.showScanner = true }) { Text(stringResource(R.string.scan_poisq_qr)) } },
-            dismissButton = {
-                Row {
-                    if (offer is SignInException.SecureAvailable) TextButton({ close(); submit(allowPlain = true) }) { Text(stringResource(R.string.sign_in_without_encryption), color = MaterialTheme.colorScheme.error) }
-                    TextButton(close) { Text(stringResource(R.string.cancel)) }
-                }
-            },
-        )
+}
+
+/** Ключ сервера: появляется под адресом, как только сервер ответил, что умеет или требует защищённый вход. */
+@Composable
+private fun SecureOfferCard(offer: SignInException, onScan: () -> Unit, onPaste: () -> Unit) {
+    val optional = offer is SignInException.SecureAvailable
+    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(painterResource(R.drawable.ic_lock), contentDescription = null)
+                Text(stringResource(if (optional) R.string.encrypted_sign_in_available else R.string.server_key_required), style = MaterialTheme.typography.titleMedium)
+            }
+            Text(offer.text(LocalContext.current), style = MaterialTheme.typography.bodyMedium)
+            if (offer !is SignInException.SecureRequired) Text(stringResource(R.string.the_qr_code_is_in_poisq_studio), style = MaterialTheme.typography.bodyMedium)
+            Button(onScan, Modifier.fillMaxWidth()) {
+                Icon(painterResource(R.drawable.ic_qr_code_scanner), contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.scan_poisq_qr))
+            }
+            TextButton(onPaste, Modifier.fillMaxWidth()) {
+                Icon(painterResource(R.drawable.ic_content_paste), contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.paste_key))
+            }
+        }
     }
 }
 

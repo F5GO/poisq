@@ -21,9 +21,9 @@ enum SignInError: LocalizedError {
         case .unreachable: String(localized: "Couldn't connect to the server")
         case .httpsUnreachable: String(localized: "Couldn't connect over https. If the server has no encryption, enter the address with http://")
         case .notSubsonic: String(localized: "This doesn't look like a Subsonic server")
-        case .secureAddress: String(localized: "This server is protected. Sign in with the poisq QR code from Advanced")
+        case .secureAddress: String(localized: "This server is protected. Sign in with its poisq QR code")
         case .secureRequired: String(localized: "This server accepts only a secure sign-in. Scan the QR code from poisq Studio → Settings → Secure Transport")
-        case .secureAvailable: String(localized: "This server supports encrypted sign-in. Without it, your password and music are visible to intermediaries such as a CDN.")
+        case .secureAvailable: String(localized: "This server supports encrypted sign-in.")
         case .secure(let f, let host): Self.describe(f, host: host)
         case .connection(let problem, let host): Self.describe(problem, host: host)
         }
@@ -35,6 +35,11 @@ enum SignInError: LocalizedError {
         case .secureAddress, .secureRequired, .secureAvailable: true
         default: false
         }
+    }
+
+    /// Обычный вход сервер не примет: без ключа не войти.
+    var needsKey: Bool {
+        if case .secureAvailable = self { false } else { offersQR }
     }
 
     static func describe(_ f: SecureChannel.Failure, host: String) -> String {
@@ -93,6 +98,8 @@ final class AppModel {
     private(set) var libraries: [MusicFolder] = []
     private(set) var client: SubsonicClient?
     let homeLayout = HomeLayout()
+    /// Подборки главной: их показывают и телефон, и CarPlay.
+    let home = HomeModel()
     let downloads = DownloadManager()
     let network = NetworkMonitor()
     let cache = CacheManager()
@@ -242,6 +249,20 @@ final class AppModel {
         }
     }
 
+    /// Для формы входа, до логина и пароля: предложить ли по этому адресу ключ сервера и обязателен ли он.
+    /// nil — обычный сервер или он не ответил: форма остаётся как есть, причину покажет сам вход.
+    func secureOffer(address: String, username: String, headers: [String: String]) async -> SignInError? {
+        guard let url = ServerURL.candidates(from: address).first else { return nil }
+        if secureProfile(forHost: url.host()) != nil { return .secureAddress }
+        let client = SubsonicClient(baseURL: url, username: username.trimmingCharacters(in: .whitespaces), password: "", headers: headers)
+        return try? await secureOffer(client: client, url: url, headers: headers)
+    }
+
+    private func secureOffer(client: SubsonicClient, url: URL, headers: [String: String]) async throws -> SignInError? {
+        if try await client.plainSignInPolicy() == .secureRequired { return .secureRequired }
+        return await SecureChannel.isOffered(at: url, headers: headers) ? .secureAvailable : nil
+    }
+
     /// Защищённый профиль с этим хостом (без учёта схемы и порта).
     func secureProfile(forHost host: String?) -> ServerProfile? {
         guard let host = host.map(ServerURL.canonicalHost) else { return nil }
@@ -298,9 +319,8 @@ final class AppModel {
         for url in candidates {
             do {
                 let client = SubsonicClient(baseURL: url, username: user, password: password, headers: headers)
-                if try await client.plainSignInPolicy() == .secureRequired { throw SubsonicError.secureRequired }
                 // Наш сервер с Secure Transport: сначала предлагаем QR, пароль без согласия не отправляем.
-                if !allowPlain, await SecureChannel.isOffered(at: url, headers: headers) { throw SignInError.secureAvailable }
+                if let offer = try await secureOffer(client: client, url: url, headers: headers), !allowPlain || offer.needsKey { throw offer }
                 try await client.ping()
                 return url
             } catch let e as SubsonicError {

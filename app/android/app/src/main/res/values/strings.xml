@@ -117,6 +117,7 @@
     <string name="display_mode">Display Mode</string>
     <string name="done">Done</string>
     <string name="download">Download</string>
+    <string name="download_complete">Download complete</string>
     <string name="download_limit_reached">Download Limit Reached</string>
     <string name="download_on_cellular">Download on Cellular</string>
     <string name="download_to_server">Download to Server</string>
@@ -131,6 +132,7 @@
     <string name="edit_server">Edit Server</string>
     <string name="edit_station">Edit Station</string>
     <string name="electronic">Electronic</string>
+    <string name="encrypted_sign_in_available">Encrypted sign-in is available</string>
     <string name="encryption_is_on">Encryption is on</string>
     <string name="encrypts_everything_between_the_app_and_poisq">Encrypts everything between the app and poisq Studio. The QR code is shown in poisq Studio → Settings → Secure Transport.</string>
     <string name="end_of_track">End of Track</string>
@@ -395,6 +397,7 @@
     <string name="the_current_song_with_a_play_pause">The current song with a play/pause button.</string>
     <string name="the_key_of_this_server_has_changed">The key of this server has changed</string>
     <string name="the_qr_code_has_a_different_key">The QR code has a different key than the saved server. This may mean someone is impersonating it. Continue only if you reset Secure Transport in poisq Studio yourself.</string>
+    <string name="the_qr_code_is_in_poisq_studio">The QR code is in poisq Studio → Settings → Secure Transport.</string>
     <string name="the_same_server_on_another_address_for">The same server on another address, for example at home or over VPN. They are tried in order when the main address doesn\'t respond.</string>
     <string name="the_saved_password_will_be_deleted_from">The saved password will be deleted from this device.</string>
     <string name="the_server_behind_x_is_unavailable">The server behind %1$s is unavailable</string>
@@ -409,9 +412,8 @@
     <string name="this_is_not_a_poisq_qr_code">This is not a poisq QR code</string>
     <string name="this_server_accepts_only_a_secure_sign">This server accepts only a secure sign-in. Scan the QR code from poisq Studio → Settings → Secure Transport</string>
     <string name="this_server_accepts_only_the_secure_connection">This server accepts only the secure connection now. Add it again with the QR code from poisq Studio → Settings → Secure Transport.</string>
-    <string name="this_server_is_protected_sign_in_with">This server is protected. Sign in with the poisq QR code from Advanced</string>
-    <string name="this_server_supports_encrypted_sign_in_without">This server supports encrypted sign-in. Without it, your password and music are visible to intermediaries such as a CDN.</string>
-    <string name="this_server_uses_secure_transport">This server uses Secure Transport</string>
+    <string name="this_server_is_protected_sign_in_with">This server is protected. Sign in with its poisq QR code</string>
+    <string name="this_server_supports_encrypted_sign_in">This server supports encrypted sign-in.</string>
     <string name="title">Title</string>
     <string name="too_many_attempts_try_again_later">Too many attempts. Try again later</string>
     <string name="top_rated">Top Rated</string>
@@ -448,7 +450,9 @@
     <string name="back">Back</string>
     <string name="no_results_for_x">No Results for “%1$s”</string>
     <string name="sent_with_every_request_to_this_server_2">Sent with every request to this server, for Cloudflare Access, Authelia and similar. Values are stored in the Android Keystore.</string>
+    <string name="server_key_required">Server key required</string>
     <string name="paste">Paste</string>
+    <string name="paste_key">Paste key</string>
     <string name="x_gb">%d GB</string>
     <string name="x_mb">%d MB</string>
     <string name="move_up">Move Up</string>

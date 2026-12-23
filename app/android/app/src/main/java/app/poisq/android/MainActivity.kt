@@ -18,7 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) AppModel.shared.downloads.notifyCompleted() }
     private var localNetworkAnswer: CompletableDeferred<Boolean>? = null
     private val askLocalNetwork = registerForActivityResult(ActivityResultContracts.RequestPermission()) { localNetworkAnswer?.complete(it) }
 

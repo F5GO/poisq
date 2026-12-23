@@ -217,7 +217,10 @@ struct ThreeRowPages<Item, Row: View>: View {
                     VStack(spacing: 0) {
                         ForEach(pages[page], id: \.offset) { item in row(item.element, item.offset) }
                     }
-                    .containerRelativeFrame(.horizontal) { width, _ in width - 36 }
+                    .containerRelativeFrame(.horizontal) { width, _ in
+                        // На широком экране (раскрытый iPhone Duo, iPad) — две страницы рядом, иначе строка тянется на весь экран.
+                        width > 600 ? (width - 36 - 12) / 2 : width - 36
+                    }
                 }
             }
             .scrollTargetLayout()

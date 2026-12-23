@@ -26,8 +26,16 @@ struct SignInView: View {
     @State private var keyChangeCode: String?
     /// Хосты, чей QR сканировали в этой форме: обычный вход на них не отправляется даже после правки адреса.
     @State private var scannedHosts: Set<String> = []
-    /// Сервер наш, с Secure Transport: предлагаем QR до отправки пароля.
+    /// Сервер наш, с Secure Transport: предлагаем QR до отправки пароля. Относится к введённому адресу.
     @State private var qrOffer: SignInError?
+    /// Идёт вопрос серверу, нужен ли ключ.
+    @State private var probe: Task<Void, Never>?
+    /// Адрес, о котором сервер уже спрашивали.
+    @State private var probed = ""
+    /// Карточка с ключом: пока он не отсканирован.
+    private var offer: SignInError? { secure == nil ? qrOffer : nil }
+    /// Обычный вход сервер не примет: пароль до ключа не спрашиваем.
+    private var needsKey: Bool { offer?.needsKey ?? false }
     private struct SecureSetup {
         let profileID: UUID                    // под этим ID канал хранит токен устройства в Keychain
         let pairing: SecureServerPairing
@@ -47,32 +55,47 @@ struct SignInView: View {
         ScrollView {
             VStack(spacing: 28) {
                 header
+                // Два блока вплотную выглядят одним; карточка ключа раздвигает их, не пересоздавая поля: фокус и клавиатура остаются.
                 VStack(spacing: 0) {
-                    field("Name", systemImage: "tag") {
-                        TextField("Name (optional)", text: $serverName)
-                            .focused($focus, equals: .name).submitLabel(.next)
+                    VStack(spacing: 0) {
+                        field("Name", systemImage: "tag") {
+                            TextField("Name (optional)", text: $serverName)
+                                .focused($focus, equals: .name).submitLabel(.next)
+                        }
+                        Divider().padding(.leading, 52)
+                        field("Server address", systemImage: "server.rack") {
+                            TextField("Server address", text: $address, prompt: Text("music.example.com"))
+                                .textContentType(.URL).keyboardType(.URL)
+                                .focused($focus, equals: .address).submitLabel(.next)
+                            if probe != nil { ProgressView() } else if offer != nil { Image(systemName: "lock.fill").foregroundStyle(.secondary).accessibilityHidden(true) }
+                        }
                     }
-                    Divider().padding(.leading, 52)
-                    field("Server address", systemImage: "server.rack") {
-                        TextField("Server address", text: $address, prompt: Text("music.example.com"))
-                            .textContentType(.URL).keyboardType(.URL)
-                            .focused($focus, equals: .address).submitLabel(.next)
+                    .background(.background.secondary, in: .rect(cornerRadii: .init(topLeading: 20, bottomLeading: offer == nil ? 0 : 20, bottomTrailing: offer == nil ? 0 : 20, topTrailing: 20)))
+
+                    if let offer { secureOffer(offer).padding(.vertical, 16) }
+
+                    VStack(spacing: 0) {
+                        // Уже введённое имя оставляем: ключ может требоваться только этому аккаунту.
+                        if !needsKey || !username.isEmpty {
+                            if offer == nil { Divider().padding(.leading, 52) }
+                            field("Username", systemImage: "person") {
+                                TextField("Username", text: $username)
+                                    .textContentType(.username)
+                                    .focused($focus, equals: .username).submitLabel(.next)
+                            }
+                        }
+                        if !needsKey {
+                            Divider().padding(.leading, 52)
+                            field("Password", systemImage: "key") {
+                                SecureField("Password", text: $password)
+                                    .textContentType(.password)
+                                    .focused($focus, equals: .password).submitLabel(.go)
+                            }
+                        }
                     }
-                    Divider().padding(.leading, 52)
-                    field("Username", systemImage: "person") {
-                        TextField("Username", text: $username)
-                            .textContentType(.username)
-                            .focused($focus, equals: .username).submitLabel(.next)
-                    }
-                    Divider().padding(.leading, 52)
-                    field("Password", systemImage: "key") {
-                        SecureField("Password", text: $password)
-                            .textContentType(.password)
-                            .focused($focus, equals: .password).submitLabel(.go)
-                    }
+                    .background(.background.secondary, in: .rect(cornerRadii: .init(topLeading: offer == nil ? 0 : 20, bottomLeading: 20, bottomTrailing: 20, topTrailing: offer == nil ? 0 : 20)))
                 }
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .background(.background.secondary, in: .rect(cornerRadius: 20))
 
                 // Свои HTTP-заголовки и запасные адреса — для серверов за Cloudflare Access, Authelia, VPN.
                 Button { showAdvanced = true } label: {
@@ -91,18 +114,17 @@ struct SignInView: View {
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
-                Button { submit() } label: {
-                    Group {
-                        if isWorking { ProgressView() } else { Text("Sign In").fontWeight(.semibold) }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 28)
+                if offer == nil {
+                    Button { submit() } label: { submitLabel("Sign In") }
+                        .buttonStyle(.glassProminent).controlSize(.large).disabled(!canSubmit)
+                } else if !needsKey {
+                    Button(role: .destructive) { submit(allowPlain: true) } label: { submitLabel("Sign In Without Encryption") }
+                        .buttonStyle(.glass).controlSize(.large).disabled(!canSubmit)
                 }
-                .buttonStyle(.glassProminent)
-                .controlSize(.large)
-                .disabled(!canSubmit)
             }
             .padding(.horizontal, 20)
             .padding(.top, 60)
+            .frame(maxWidth: 520).frame(maxWidth: .infinity)      // на широком экране форма — колонкой по центру
         }
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $showAdvanced) {
@@ -136,15 +158,6 @@ struct SignInView: View {
         } message: {
             Text("The QR code has a different key than the saved server. This may mean someone is impersonating it. Continue only if you reset Secure Transport in poisq Studio yourself.")
         }
-        .alert("This server uses Secure Transport", isPresented: Binding(get: { qrOffer != nil }, set: { if !$0 { qrOffer = nil } }), presenting: qrOffer) { offer in
-            Button("Scan poisq QR") { showScanner = true }
-            if case .secureAvailable = offer {
-                Button("Sign In Without Encryption", role: .destructive) { submit(allowPlain: true) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { offer in
-            Text(offer.localizedDescription)
-        }
         .onAppear { if startsWithScanner { showScanner = true } }
         .background { PaletteBackdrop() }
         .overlay(alignment: .topTrailing) {
@@ -163,13 +176,58 @@ struct SignInView: View {
         }
         .animation(.smooth, value: errorText)
         .sensoryFeedback(.error, trigger: errorText) { _, new in new != nil }
+        .animation(.smooth, value: offer?.errorDescription)
+        // Спрашиваем сервер, когда человек закончил с полем: по недописанному адресу запрос ушёл бы на чужой сервер.
+        .onChange(of: focus) { old, _ in
+            if old == .address { askServer() }
+            // Ответ нашего сервера может зависеть от аккаунта.
+            if old == .username, !username.isEmpty, offer != nil { askServer(again: true) }
+        }
+        .onChange(of: showAdvanced) { if !showAdvanced { askServer(again: true) } }
+        .onDisappear { probe?.cancel() }
         .onChange(of: address) {
             errorText = nil
+            probe?.cancel(); probe = nil; qrOffer = nil; probed = ""
             // Ручная правка адреса выводит форму из защищённого режима: новый адрес не закреплён QR.
             if let s = secure, address != s.address { secure = nil }
         }
-        .onChange(of: username) { errorText = nil }
+        .onChange(of: username) {
+            errorText = nil
+            // Имя стёрли: отказ этому аккаунту больше не в счёт, иначе поле исчезло бы насовсем.
+            if username.isEmpty, needsKey { askServer(again: true) }
+        }
         .onChange(of: password) { errorText = nil }
+    }
+
+    private func submitLabel(_ title: LocalizedStringKey) -> some View {
+        Group {
+            if isWorking { ProgressView() } else { Text(title).fontWeight(.semibold) }
+        }
+        .frame(maxWidth: .infinity, minHeight: 28)
+    }
+
+    /// Ключ сервера: появляется под адресом, как только сервер ответил, что умеет или требует защищённый вход.
+    private func secureOffer(_ offer: SignInError) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(offer.needsKey ? "Server key required" : "Encrypted sign-in is available", systemImage: "lock.fill").font(.headline)
+            Text(offer.localizedDescription).font(.subheadline).foregroundStyle(.secondary)
+            if case .secureRequired = offer {} else {
+                Text("The QR code is in poisq Studio → Settings → Secure Transport.").font(.subheadline).foregroundStyle(.secondary)
+            }
+            Button { focus = nil; showScanner = true } label: {
+                Label("Scan poisq QR", systemImage: "qrcode.viewfinder").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 28)
+            }
+            .buttonStyle(.glassProminent).controlSize(.large)
+            // Системная кнопка вставки: читает буфер без отдельного вопроса, подпись у неё своя.
+            PasteButton(payloadType: String.self) { strings in
+                guard let code = strings.first else { return }
+                Task { @MainActor in accept(code) }
+            }
+            .buttonBorderShape(.capsule).frame(maxWidth: .infinity)
+        }
+        .padding(16)
+        .background(.tint.opacity(0.12), in: .rect(cornerRadius: 20))
+        .transition(.opacity)
     }
 
     private var header: some View {
@@ -216,6 +274,22 @@ struct SignInView: View {
         startSecure(pairing)
     }
 
+    /// Спрашивает сервер, нужен ли ключ. `again` — адрес тот же, но изменилось то, от чего зависит ответ (имя, заголовки).
+    private func askServer(again: Bool = false) {
+        let asked = address.trimmingCharacters(in: .whitespaces)
+        guard !asked.isEmpty, secure == nil, !isWorking, again || asked != probed else { return }
+        probe?.cancel()
+        probed = asked
+        probe = Task {
+            let found = await model.secureOffer(address: asked, username: username, headers: headers.dictionary)
+            guard !Task.isCancelled else { return }
+            probe = nil
+            // Карточка раздвинула форму, а с обязательным ключом поля входа и вовсе уйдут: убираем клавиатуру, если имя ещё не набирают.
+            if let found, found.needsKey || username.isEmpty, qrOffer == nil { focus = nil }
+            qrOffer = found
+        }
+    }
+
     private func startSecure(_ pairing: SecureServerPairing) {
         let id = UUID()
         let channel = SecureChannel(pairing: pairing, credentials: SecureCredentialKeychain(profileID: id))
@@ -257,6 +331,9 @@ struct SignInView: View {
         // Обработчик сам проверяет условия: отправка с клавиатуры идёт мимо disabled-кнопки.
         guard canSubmit else { return }
         focus = nil
+        // Сервер предложил ключ: без шифрования — только отдельной кнопкой.
+        if offer != nil, !allowPlain { return }
+        probe?.cancel(); probe = nil
         isWorking = true
         if let s = secure {
             Task {

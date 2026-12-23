@@ -82,7 +82,7 @@ sealed class SignInException(private val text: (Context) -> String) : Exception(
     class SecureRequired : SignInException(R.string.this_server_accepts_only_a_secure_sign)
 
     /** Сервер умеет защищённый вход, но пускает и обычный: выбор за пользователем, логин и пароль ещё не отправлены. */
-    class SecureAvailable : SignInException(R.string.this_server_supports_encrypted_sign_in_without)
+    class SecureAvailable : SignInException(R.string.this_server_supports_encrypted_sign_in)
     /** Сервер в домашней сети, а доступ к ней человек не разрешил. */
     class LocalNetworkDenied : SignInException({ it.getString(R.string.local_network_denied) })
     class Secure(val failure: SecureChannelException, host: String) : SignInException({ describe(it, failure, host) })
@@ -363,6 +363,29 @@ class AppModel private constructor(private val context: Application) {
         if (addresses.flatMap(ServerUrl::candidates).any { secureProfile(it.host) != null }) throw SignInException.SecureAddress()
     }
 
+    /**
+     * Для формы входа, до логина и пароля: предложить ли по этому адресу ключ сервера и обязателен ли он.
+     * null — обычный сервер или он не ответил: форма остаётся как есть, причину покажет сам вход.
+     */
+    suspend fun secureOffer(address: String, username: String, headers: Map<String, String>): SignInException? {
+        val url = ServerUrl.candidates(address).firstOrNull() ?: return null
+        if (secureProfile(url.host) != null) return SignInException.SecureAddress()
+        return try {
+            if (!LocalNetwork.prepare(context, listOf(url))) return null
+            secureOffer(client(url, username.trim(), "", headers), url, headers)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun secureOffer(client: SubsonicClient, url: HttpUrl, headers: Map<String, String>): SignInException? = when {
+        client.plainSignInPolicy() == PlainSignInPolicy.SecureRequired -> SignInException.SecureRequired()
+        SecureChannel.isOffered(url, headers) -> SignInException.SecureAvailable()
+        else -> null
+    }
+
     /** Защищённый профиль с этим хостом (без учёта схемы и порта). */
     fun secureProfile(host: String): ServerProfile? {
         val wanted = ServerUrl.canonicalHost(host)
@@ -428,9 +451,8 @@ class AppModel private constructor(private val context: Application) {
         for (url in candidates) {
             try {
                 val client = client(url, user, password, headers)
-                if (client.plainSignInPolicy() == PlainSignInPolicy.SecureRequired) throw SignInException.SecureRequired()
                 // Наш сервер с Secure Transport: сначала предлагаем QR, пароль без согласия не отправляем.
-                if (!allowPlain && SecureChannel.isOffered(url, headers)) throw SignInException.SecureAvailable()
+                secureOffer(client, url, headers)?.let { if (!allowPlain || it !is SignInException.SecureAvailable) throw it }
                 client.ping()
                 return url
             } catch (e: CancellationException) {
@@ -1104,6 +1126,9 @@ class AppModel private constructor(private val context: Application) {
     private fun coverKey(server: UUID, id: String, size: Int) = "${server}_${id}_$size"
 
     fun cachedCoverImage(id: String, pixels: Int): Bitmap? = activeId?.let { covers.cachedImage(coverKey(it, id, coverSize(pixels))) }
+
+    /** Обложка из памяти в любом размере, начиная с большего: временная замена, пока грузится нужный. */
+    fun anyCachedCoverImage(id: String): Bitmap? = activeId?.let { sid -> COVER_SIZES.asReversed().firstNotNullOfOrNull { covers.cachedImage(coverKey(sid, id, it)) } }
 
     suspend fun coverImageResult(id: String, pixels: Int): CoverCache.Result {
         val client = client

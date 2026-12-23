@@ -4413,12 +4413,32 @@
         }
       }
     },
-    "This server uses Secure Transport": {
+    "Server key required": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сервер использует Secure Transport"
+            "value": "Нужен ключ сервера"
+          }
+        }
+      }
+    },
+    "Encrypted sign-in is available": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Есть защищённый вход"
+          }
+        }
+      }
+    },
+    "The QR code is in poisq Studio → Settings → Secure Transport.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR показан в poisq Studio → Настройки → Secure Transport."
           }
         }
       }
@@ -4433,12 +4453,12 @@
         }
       }
     },
-    "This server supports encrypted sign-in. Without it, your password and music are visible to intermediaries such as a CDN.": {
+    "This server supports encrypted sign-in.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сервер поддерживает защищённый вход. Без него пароль и музыку видят посредники, например CDN."
+            "value": "Сервер поддерживает защищённый вход."
           }
         }
       }
@@ -4463,12 +4483,12 @@
         }
       }
     },
-    "This server is protected. Sign in with the poisq QR code from Advanced": {
+    "This server is protected. Sign in with its poisq QR code": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Этот сервер защищён. Войдите через QR poisq в разделе «Дополнительно»"
+            "value": "Этот сервер защищён. Войдите по его QR-коду poisq"
           }
         }
       }

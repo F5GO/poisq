@@ -17,7 +17,12 @@ The rest of this page is about a public address.
 
 **Only port 4534** is exposed to the internet. Ports 4535 (Studio) and 4536 (home) are not forwarded anywhere: not on the router, not through FRP, not through a reverse proxy.
 
-In `docker-compose.yml` the home port is published only on the address from `LAN_BIND_IP` (default `127.0.0.1`). Set the server's home-network or VPN address in `.env`, for example `LAN_BIND_IP=192.168.1.10`. Do not publish 4536 on all interfaces: under IPv6, rootless Docker or Docker Desktop, Docker replaces the client address with its gateway address, and poisq takes an internet client for a local one.
+The home port is published on one address only: the server's home-network or VPN address. Where to set it depends on your `docker-compose.yml`:
+
+- **The file from [this guide](/en/start/poisq):** the address is written directly in the port line, `"192.168.1.10:4536:4536"`.
+- **The file from the repository:** the address comes from the `LAN_BIND_IP` variable (default `127.0.0.1`). Set it in `.env` next to the file, for example `LAN_BIND_IP=192.168.1.10`.
+
+Do not publish 4536 on all interfaces: under IPv6, rootless Docker or Docker Desktop, Docker replaces the client address with its gateway address, and poisq takes an internet client for a local one.
 
 Even if that happens by mistake, Studio and the home port reject requests from public addresses. But this protection only works as long as the reverse proxy tells poisq the real client address. Plain TCP forwarding (FRP in `tcp` mode, port forwarding on the router) hides the address, so these ports must never be forwarded at all.
 
@@ -63,6 +68,22 @@ server {
 :::
 
 If the proxy runs in the same `docker-compose.yml`, point it at `poisq:4534`. If it runs on the host, at `127.0.0.1:4534`.
+
+### Nginx Proxy Manager
+
+In **Hosts → Proxy Hosts → Add Proxy Host**, fill in:
+
+1. **Details:** your domain, scheme `http`, port `4534`. For the host, use `poisq` if NPM is in the same Docker network, otherwise the server's home-network address.
+2. On the same tab, leave "Block Common Exploits" and "Cache Assets" **off**. The first answers 403 to some ordinary requests, such as adding an internet radio station or searching for certain words. The second caches images and isn't needed for the API.
+3. **SSL:** request a certificate and turn on "Force SSL".
+4. **Advanced:** turn off buffering, because music and secure sign-in are streamed:
+
+   ```nginx
+   proxy_buffering off;
+   proxy_read_timeout 300s;
+   ```
+
+NPM passes `X-Real-IP` by itself. Do not expose the NPM admin panel (port 81) to the internet.
 
 ### The real client address {#real-client-address}
 

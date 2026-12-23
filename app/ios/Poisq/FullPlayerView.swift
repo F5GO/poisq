@@ -28,11 +28,26 @@ struct FullPlayerView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let side = max(min(geo.size.width - 32, geo.size.height - 400, 520), 220)
-            let pageHeight = max(geo.size.height - 30, 520)       // первый «экран» плеера; ниже по прокрутке идёт очередь
+            // Экран шире, чем выше (раскрытый iPhone Duo, iPad и iPhone на боку): слева обложка, справа управление и очередь.
+            let wide = geo.size.width > geo.size.height
+            // Граница колонок — ровно середина экрана, а не безопасной области: там у iPhone Duo сгиб.
+            // Отступы слева и справа у него разные, поэтому считаем от полной ширины.
+            let coverWidth = (geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing) / 2 - geo.safeAreaInsets.leading
+            let side = wide ? max(min(coverWidth - 72, geo.size.height - 72, 520), 160)
+                            : max(min(geo.size.width - 32, geo.size.height - 400, 520), 220)
+            let pageHeight = max(geo.size.height - 30, wide ? 340 : 520)       // первый «экран» плеера; ниже по прокрутке идёт очередь
+            // Список стоит на одном месте в обеих раскладках: при раскрытии устройства прокрутка и правка очереди не сбрасываются.
+            // Содержимое прокрутки видно и под безопасными отступами (у iPhone Duo справа — статус-бар): соседняя обложка должна уйти и за них.
+            let inset = max(geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing)
+            HStack(spacing: 0) {
+            if wide {
+                coverPager(side: side, width: coverWidth + 2 * inset)
+                    .frame(width: coverWidth).frame(maxHeight: .infinity)
+                    .clipped()
+            }
             ScrollViewReader { proxy in
                 List {
-                    playerPage(side: side, height: pageHeight, proxy: proxy).id("page")
+                    playerPage(side: wide ? nil : side, width: geo.size.width + 2 * inset, height: pageHeight, proxy: proxy).id("page")
                         .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
                     Color.clear.frame(height: 1).id("queue")
                         .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
@@ -57,6 +72,11 @@ struct FullPlayerView: View {
                     if scrollY > pageHeight * 0.55 { miniBar(proxy: proxy).transition(.move(edge: .bottom).combined(with: .opacity)) }
                 }
                 .animation(.smooth, value: scrollY > pageHeight * 0.55)
+                // Рядом с обложкой подложка шапки кончается посреди экрана: мягкий край вместо резкой границы.
+                .scrollEdgeEffectStyle(wide ? .soft : nil, for: .top)
+                // Во второй колонке система не даёт списку отступа слева, и строки упирались в сгиб.
+                .padding(.leading, wide ? 16 : 0)
+            }
             }
         }
         .background { PlayerBackdrop(coverID: player.current?.coverArt) }
@@ -65,6 +85,15 @@ struct FullPlayerView: View {
             for id in [player.previousSong?.coverArt, player.upcoming.first?.coverArt] {
                 if let id { _ = await model.coverImage(id, pixels: 900) }
             }
+        }
+        .task(id: LyricsKey(songID: player.current?.id, on: lyricsOnCover || lyricsFullScreen)) {
+            guard lyricsOnCover || lyricsFullScreen else { return }
+            await lyricsModel.load(song: player.current, client: model.client)
+        }
+        .fullScreenCover(isPresented: $lyricsFullScreen) {
+            LyricsFullScreen(player: player, model: lyricsModel, onRefresh: {
+                Task { await lyricsModel.load(song: player.current, client: model.client, force: true) }
+            }, blurInactive: $lyricsBlur)
         }
         .sheet(isPresented: $showEqualizer) {
             NavigationStack { EqualizerView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { showEqualizer = false } } } }
@@ -79,11 +108,12 @@ struct FullPlayerView: View {
     }
 
     /// Первый экран: обложка, название, прогресс, управление и нижний ряд. Тянем вверх — он уезжает, открывается очередь.
-    private func playerPage(side: CGFloat, height: CGFloat, proxy: ScrollViewProxy) -> some View {
+    /// `side` — сторона обложки; nil — обложка стоит отдельной колонкой.
+    private func playerPage(side: CGFloat?, width: CGFloat, height: CGFloat, proxy: ScrollViewProxy) -> some View {
         // Свободное место делится между промежутками поровну, чтобы композиция «дышала»,
         // а не оставалась пустота между кнопками управления и нижним рядом.
         VStack(spacing: 0) {
-            coverPager(side: side).padding(.top, 22)
+            if let side { coverPager(side: side, width: width).padding(.top, 22) }
             Spacer(minLength: 14)
             titleBlock.padding(.horizontal, 24)
             Spacer(minLength: 14)
@@ -198,8 +228,9 @@ struct FullPlayerView: View {
     /// Обложки: предыдущая, текущая, следующая — системная горизонтальная прокрутка с постраничной остановкой.
     /// Физика, инерция и отскок — штатные. Трек меняем, когда прокрутка остановилась на соседней обложке.
     /// Ячейки привязаны к id трека: после смены трека обложки занимают новое место, не перезагружаясь (иначе мерцание).
-    private func coverPager(side: CGFloat) -> some View {
-        let gap: CGFloat = 28
+    private func coverPager(side: CGFloat, width: CGFloat) -> some View {
+        // Соседние обложки ждут за краем: на коротком внешнем экране iPhone Duo обложка намного уже экрана, и они торчали бы сбоку.
+        let gap = max(28, (width - side) / 2 + 4)
         var built: [(id: String, song: Song, slot: Int)] = []
         // Один и тот же трек может быть и предыдущим, и следующим (повтор, дубли в очереди): id ячеек обязаны быть уникальны,
         // иначе SwiftUI путает обложки.
@@ -279,15 +310,6 @@ struct FullPlayerView: View {
             }
         }
         .animation(.smooth, value: lyricsOnCover)
-        .task(id: LyricsKey(songID: player.current?.id, on: lyricsOnCover || lyricsFullScreen)) {
-            guard lyricsOnCover || lyricsFullScreen else { return }
-            await lyricsModel.load(song: player.current, client: model.client)
-        }
-        .fullScreenCover(isPresented: $lyricsFullScreen) {
-            LyricsFullScreen(player: player, model: lyricsModel, onRefresh: {
-                Task { await lyricsModel.load(song: player.current, client: model.client, force: true) }
-            }, blurInactive: $lyricsBlur)
-        }
     }
 
     private struct LyricsKey: Hashable { let songID: String?; let on: Bool }

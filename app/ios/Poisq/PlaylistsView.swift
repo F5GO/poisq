@@ -94,6 +94,7 @@ struct PlaylistView: View {
     /// Правки состава уходят на сервер строго по очереди: удаление идёт по номерам строк, и обогнавшая правка убрала бы не те песни.
     @State private var lastEdit: Task<Void, Never>?
     @State private var editGeneration = 0
+    @Environment(\.horizontalSizeClass) private var sizeClass
     /// Состав, подтверждённый сервером: к нему возвращаемся, если правка не удалась и перечитать список тоже нельзя.
     @State private var confirmed: [Song] = []
     @Environment(\.dismiss) private var dismiss
@@ -103,10 +104,12 @@ struct PlaylistView: View {
 
     var body: some View {
         List {
-            VStack(spacing: 14) {
+            CollectionHeader {
                 CoverArtView(id: playlist.coverArt ?? songs.first?.coverArt, size: 220, radius: 16)
                     .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
-                Text(name.isEmpty ? playlist.name : name).font(.title2.bold()).multilineTextAlignment(.center)
+            } details: {
+                Text(name.isEmpty ? playlist.name : name).font(.title2.bold())
+                    .multilineTextAlignment(sizeClass == .regular ? .leading : .center)
                 if let comment = playlist.comment, !comment.isEmpty { Text(comment).font(.footnote).foregroundStyle(.secondary) }
                 HStack(spacing: 12) {
                     // Как на экране альбома. Не Label: в списке он красит значок акцентом, и на кнопке его не видно.
@@ -127,7 +130,6 @@ struct PlaylistView: View {
                 }
                 .controlSize(.large).disabled(songs.isEmpty)
             }
-            .frame(maxWidth: .infinity)
             .listRowSeparator(.hidden).listRowBackground(Color.clear)
 
             ForEach(Array(songs.enumerated()), id: \.offset) { index, song in

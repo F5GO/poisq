@@ -46,8 +46,9 @@ struct HomeSnapshot: Codable {
     }
 }
 
+/// Общая для телефона и CarPlay (`AppModel.home`): подборки на обоих экранах одни и те же.
 @MainActor @Observable
-private final class HomeModel {
+final class HomeModel {
     var albums: [HomeItem: [Album]] = [:]
     var playlists: [Playlist] = []
     var favoriteSongs: [Song] = []
@@ -232,19 +233,12 @@ private enum HomeDestination: Hashable {
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
-    @State private var home = HomeModel()
     @State private var editing = false
     @State private var editingTabs = false
     @Binding var path: NavigationPath
     @AppStorage("homeSongsMode") private var songsMode = false
     @State private var chipBusy: HomeQuickAction?
-
-    /// Меняется при смене сервера, медиатеки или набора видимых блоков.
-    private var loadKey: String {
-        model.contentKey + "|\(model.offline)|\(model.playlistsVersion)|" + model.homeLayout.visible.map(\.rawValue).joined(separator: ",")
-    }
-    /// Сколько главная считается свежей: возврат на вкладку и назад из альбома в эти минуты сервер не трогает.
-    private static let freshFor: TimeInterval = 10 * 60
+    private var home: HomeModel { model.home }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -278,9 +272,9 @@ struct HomeView: View {
             }
             .overlay { if home.albums.isEmpty && home.isLoading && !songsMode { ProgressView() } }
             .refreshable { await reload(force: true) }
-            .task(id: loadKey) { await reload() }
+            .task(id: model.homeLoadKey) { await reload() }
             // Новый текущий трек или жанры после загрузки — дособираем станции.
-            .task(id: stations.map(\.id).joined(separator: "|") + "|\(scenePhase == .active)") { prepareStations() }
+            .task(id: model.homeStations.map(\.id).joined(separator: "|") + "|\(scenePhase == .active)") { prepareStations() }
             .toolbarVisibility(.hidden, for: .navigationBar)
             // Панели навигации нет — системный эффект края прокрутки (iOS 26) мягко скрывает контент под статус-баром, без цветной плашки.
             .safeAreaBar(edge: .top, spacing: 0) { Color.clear.frame(height: 0) }
@@ -291,7 +285,7 @@ struct HomeView: View {
                 case .downloads: DownloadedView()
                 case .queue:
                     if let player = model.player { QueueView(player: player) }
-                case .tracks(let item): TrackList(title: item.title, songs: songs(for: item))
+                case .tracks(let item): TrackList(title: item.title, songs: model.homeSongs(for: item))
                 }
             }
             .sheet(isPresented: $editing) { HomeEditView() }
@@ -361,7 +355,7 @@ struct HomeView: View {
 
     private func isAvailable(_ action: HomeQuickAction) -> Bool {
         switch action {
-        case .favoriteSongs: !activeFavoriteSongs.isEmpty
+        case .favoriteSongs: !model.homeFavoriteSongs.isEmpty
         case .downloads: !model.downloadedSongs.isEmpty
         case .randomAlbum: randomAlbum != nil
         case .flow, .newest, .shuffleAll: true
@@ -379,9 +373,9 @@ struct HomeView: View {
         switch action {
         case .flow: startStation(.myFlow, from: action)
         case .newest: startStation(.newest, from: action)
-        case .shuffleAll: shuffleAll()
+        case .shuffleAll: Task { await model.shuffleLibrary() }
         case .downloads: playDownloads()
-        case .favoriteSongs: playFavorites()
+        case .favoriteSongs: model.playFavorites()
         case .randomAlbum: openRandomAlbum()
         }
     }
@@ -389,7 +383,7 @@ struct HomeView: View {
     private func startStation(_ station: HomeStation, from chip: HomeQuickAction) {
         chipBusy = chip
         Task {
-            let started = await HomeStarter.start(station, app: model, favorites: activeFavoriteSongs,
+            let started = await HomeStarter.start(station, app: model, favorites: model.homeFavoriteSongs,
                                                   prepared: home.stationLists[station.id])
             chipBusy = nil
             if started { stationStarted(station) }
@@ -405,16 +399,14 @@ struct HomeView: View {
         // Свёрнутое приложение станции не готовит: «Похоже на…» меняется с каждым треком, и в фоне это были бы
         // запросы и обложки на каждую смену трека, которых никто не увидит.
         guard scenePhase == .active, !model.offline, model.homeLayout.visible.contains(where: { $0 == .stations || $0 == .quickActions }) else { return }
-        home.prepareStations(stations, client: model.client, folder: model.selectedLibraryID, favorites: activeFavoriteSongs) { [model] id in
+        home.prepareStations(model.homeStations, client: model.client, folder: model.selectedLibraryID, favorites: model.homeFavoriteSongs) { [model] id in
             _ = await model.coverImage(id, pixels: 500)              // тот же размер, что у CoverArtView на 150 pt
         }
     }
 
     /// Загруженное вперемешку; пока ничего не загружено — открываем экран загрузок.
     private func playDownloads() {
-        let songs = model.downloadedSongs
-        guard !songs.isEmpty else { path.append(HomeDestination.downloads); return }
-        model.player?.play(Array(songs.shuffled().prefix(200)))
+        if model.downloadedSongs.isEmpty { path.append(HomeDestination.downloads) } else { model.playDownloads() }
     }
 
     private var randomAlbum: Album? {
@@ -422,32 +414,7 @@ struct HomeView: View {
         return home.albums[.random]?.randomElement()
     }
 
-    private var activeFavoriteSongs: [Song] {
-        guard let player = model.player else { return home.favoriteSongs }
-        return home.favoriteSongs.filter(player.isFavorite)
-    }
-
-    /// Мой поток, похожее на текущий трек, любимые жанры и новое в медиатеке.
-    private var stations: [HomeStation] {
-        var list: [HomeStation] = [.myFlow]
-        if let player = model.player, !player.isRadio, let current = player.current { list.append(.similar(current)) }
-        list += HomeMix.topGenres(home.favoriteSongs + home.quickPicks).map(HomeStation.genre)
-        list.append(.newest)
-        return list
-    }
-
     private static let placeholderSongs = (0..<6).map { Song(id: "placeholder-\($0)", title: "Song title here", artist: "Artist name") }
-
-    private func songs(for item: HomeItem) -> [Song] {
-        switch item {
-        case .quickPicks: home.quickPicks
-        case .recentSongs: model.history.log.recent(limit: 50)
-        case .newSongs: home.newSongs
-        case .rediscover:
-            model.history.log.notRecently(from: activeFavoriteSongs, olderThan: 30 * 86_400, now: .now, limit: 50)
-        default: []
-        }
-    }
 
     private func subtitle(for item: HomeItem) -> LocalizedStringKey? {
         switch item {
@@ -461,28 +428,9 @@ struct HomeView: View {
         model.homeLayout.visible.filter { [.quickActions, .pinned, .upNext].contains($0) }
     }
 
-    private func shuffleAll() {
-        Task {
-            let songs: [Song]
-            if model.offline {
-                songs = Array(model.downloadedSongs.shuffled().prefix(50))
-            } else {
-                songs = (try? await model.client?.randomSongs(count: 50, musicFolderId: model.selectedLibraryID)) ?? []
-            }
-            guard !songs.isEmpty else { return }
-            model.player?.play(songs, shuffled: true)
-        }
-    }
-
     private func openRandomAlbum() {
         guard let album = randomAlbum else { return }
         path.append(album)
-    }
-
-    private func playFavorites() {
-        let songs = activeFavoriteSongs
-        guard !songs.isEmpty else { return }
-        model.player?.play(songs, startAt: songs.indices.randomElement() ?? 0, shuffled: true)
     }
 
     @ViewBuilder private func block(_ item: HomeItem) -> some View {
@@ -506,19 +454,19 @@ struct HomeView: View {
                     .allowsHitTesting(false)
             }
         } else if item == .recentSongs || item == .newSongs || item == .rediscover {
-            let songs = songs(for: item)
+            let songs = model.homeSongs(for: item)
             if !songs.isEmpty {
                 TrackPagesSection(title: item.title, subtitle: subtitle(for: item), songs: Array(songs.prefix(12))) {
                     path.append(HomeDestination.tracks(item))
                 }
             }
         } else if item == .stations {
-            StationShelf(stations: stations, favorites: activeFavoriteSongs, prepared: home.stationLists,
+            StationShelf(stations: model.homeStations, favorites: model.homeFavoriteSongs, prepared: home.stationLists,
                          onStarted: stationStarted)
         } else if item == .playlists {
             if !home.playlists.isEmpty { PlaylistShelf(playlists: home.playlists) }
         } else if item == .favoriteSongs {
-            if !activeFavoriteSongs.isEmpty { SongRowsSection(title: item.title, songs: Array(activeFavoriteSongs.prefix(6))) }
+            if !model.homeFavoriteSongs.isEmpty { SongRowsSection(title: item.title, songs: Array(model.homeFavoriteSongs.prefix(6))) }
         } else if item == .favoriteArtists {
             if !home.favoriteArtists.isEmpty { ArtistShelf(artists: home.favoriteArtists) }
         } else if item == .recent {
@@ -568,18 +516,83 @@ struct HomeView: View {
     }
 
     private func reload(force: Bool = false) async {
-        guard !model.offline else { return }
-        let key = loadKey
-        if !force, home.refreshedKey == key, Date().timeIntervalSince(home.refreshedAt) < Self.freshFor {
-            prepareStations()
-            return
-        }
-        await home.load(client: model.client, library: model.selectedLibraryID, items: model.homeLayout.visible,
-                        seed: model.player?.isRadio == true ? nil : model.player?.current,
-                        key: model.contentKey, force: force)
-        if !Task.isCancelled, !home.failed { home.refreshedKey = key; home.refreshedAt = Date() }
+        await model.reloadHome(force: force)
         prepareStations()
-        model.player?.synchronizeFavorites(home.favoriteSongs)
+    }
+}
+
+/// Главная без интерфейса: что показать и что включить. Общее для телефона и CarPlay.
+extension AppModel {
+    /// Меняется при смене сервера, медиатеки или набора видимых блоков.
+    var homeLoadKey: String {
+        contentKey + "|\(offline)|\(playlistsVersion)|" + homeLayout.visible.map(\.rawValue).joined(separator: ",")
+    }
+
+    /// Любимые треки с учётом только что поставленных и снятых сердечек.
+    var homeFavoriteSongs: [Song] {
+        guard let player else { return home.favoriteSongs }
+        return home.favoriteSongs.filter(player.isFavorite)
+    }
+
+    /// Мой поток, похожее на текущий трек, любимые жанры и новое в медиатеке.
+    var homeStations: [HomeStation] {
+        var list: [HomeStation] = [.myFlow]
+        if let player, !player.isRadio, let current = player.current { list.append(.similar(current)) }
+        list += HomeMix.topGenres(home.favoriteSongs + home.quickPicks).map(HomeStation.genre)
+        list.append(.newest)
+        return list
+    }
+
+    /// Треки трекового блока целиком.
+    func homeSongs(for item: HomeItem) -> [Song] {
+        switch item {
+        case .quickPicks: home.quickPicks
+        case .recentSongs: history.log.recent(limit: 50)
+        case .newSongs: home.newSongs
+        case .rediscover:
+            history.log.notRecently(from: homeFavoriteSongs, olderThan: 30 * 86_400, now: .now, limit: 50)
+        default: []
+        }
+    }
+
+    /// Обновляет главную с сервера. Свежую не трогает: возврат на вкладку и назад из альбома 10 минут обходятся без запросов.
+    func reloadHome(force: Bool = false) async {
+        guard !offline else { return }
+        let key = homeLoadKey
+        if !force, home.refreshedKey == key, Date().timeIntervalSince(home.refreshedAt) < 10 * 60 { return }
+        await home.load(client: client, library: selectedLibraryID, items: homeLayout.visible,
+                        seed: player?.isRadio == true ? nil : player?.current, key: contentKey, force: force)
+        guard key == homeLoadKey else { return }          // пока грузили, сменили сервер или медиатеку
+        if !Task.isCancelled, !home.failed { home.refreshedKey = key; home.refreshedAt = Date() }
+        player?.synchronizeFavorites(home.favoriteSongs)
+    }
+
+    /// Вся медиатека вперемешку; без сети — загруженное. false — играть нечего.
+    @discardableResult func shuffleLibrary() async -> Bool {
+        let songs: [Song]
+        if offline {
+            songs = Array(downloadedSongs.shuffled().prefix(50))
+        } else {
+            songs = (try? await client?.randomSongs(count: 50, musicFolderId: selectedLibraryID)) ?? []
+        }
+        guard !songs.isEmpty else { return false }
+        player?.play(songs, shuffled: true)
+        return true
+    }
+
+    @discardableResult func playFavorites() -> Bool {
+        let songs = homeFavoriteSongs
+        guard !songs.isEmpty else { return false }
+        player?.play(songs, startAt: songs.indices.randomElement() ?? 0, shuffled: true)
+        return true
+    }
+
+    /// Загруженное вперемешку.
+    @discardableResult func playDownloads() -> Bool {
+        let songs = downloadedSongs
+        guard !songs.isEmpty else { return false }
+        player?.play(Array(songs.shuffled().prefix(200)))
+        return true
     }
 }
 
@@ -658,6 +671,13 @@ private struct QuickAccessGrid: View {
     @Environment(AppModel.self) private var model
     let pins: [Pin]
     let recent: [Album]
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    /// На телефоне две колонки, на широком экране — сколько поместится (раскрытый iPhone Duo — четыре).
+    private var columns: [GridItem] {
+        sizeClass == .regular ? [GridItem(.adaptive(minimum: 200), spacing: 10)]
+                              : [GridItem(.flexible(), spacing: 10), GridItem(.flexible())]
+    }
 
     private var limit: Int { model.homeLayout.quickAccessLimit }
     private var visiblePins: [Pin] {
@@ -674,7 +694,7 @@ private struct QuickAccessGrid: View {
         if !visiblePins.isEmpty || !recentFill.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Quick Access").font(.title2.bold()).padding(.horizontal, 20)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+                LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(visiblePins) { pin in
                         if let album = pin.album {
                             NavigationLink(value: album) {

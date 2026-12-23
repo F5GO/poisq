@@ -9,6 +9,7 @@ struct AlbumView: View {
     @State private var detailedAlbum: Album?
     @State private var loaded = false
     @State private var failed = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         List {
@@ -47,11 +48,12 @@ struct AlbumView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 14) {
+        CollectionHeader {
             CoverArtView(id: album.coverArt, size: 260, radius: 16)
                 .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
-            VStack(spacing: 4) {
-                Text(album.name).font(.title2.bold()).multilineTextAlignment(.center)
+        } details: {
+            VStack(alignment: sizeClass == .regular ? .leading : .center, spacing: 4) {
+                Text(album.name).font(.title2.bold()).multilineTextAlignment(sizeClass == .regular ? .leading : .center)
                 if albumArtists.count > 1 {
                     Menu {
                         ForEach(albumArtists) { artist in
@@ -95,7 +97,6 @@ struct AlbumView: View {
             .padding(.horizontal, 4)
             .disabled(songs.isEmpty)
         }
-        .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
     }
 
@@ -103,7 +104,7 @@ struct AlbumView: View {
         Text(album.artist ?? ListFormatter.localizedString(byJoining: albumArtists.map(\.name)))
             .font(.title3)
             .foregroundStyle(.tint)
-            .multilineTextAlignment(.center)
+            .multilineTextAlignment(sizeClass == .regular ? .leading : .center)
     }
 
     /// Сначала используем исполнителей самого альбома. Если сервер их не прислал,
@@ -152,5 +153,25 @@ struct AlbumView: View {
     private static func duration(_ seconds: Int?) -> String {
         guard let s = seconds else { return "" }
         return "\(s / 60):" + String(format: "%02d", s % 60)
+    }
+}
+
+/// Шапка альбома и плейлиста: на телефоне обложка над названием и кнопками, на широком экране
+/// (раскрытый iPhone Duo, iPad) — рядом с ними, как в Музыке: песни видны без прокрутки, кнопки не тянутся на весь экран.
+struct CollectionHeader<Cover: View, Details: View>: View {
+    @ViewBuilder let cover: Cover
+    @ViewBuilder let details: Details
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        let wide = sizeClass == .regular
+        let layout = wide ? AnyLayout(HStackLayout(spacing: 28)) : AnyLayout(VStackLayout(spacing: 14))
+        layout {
+            cover
+            VStack(alignment: wide ? .leading : .center, spacing: 14) { details }
+                .frame(maxWidth: wide ? 420 : .infinity)
+            if wide { Spacer(minLength: 0) }
+        }
+        .frame(maxWidth: .infinity)
     }
 }

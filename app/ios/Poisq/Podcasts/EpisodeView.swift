@@ -52,6 +52,7 @@ struct EpisodeView: View {
                 }
             }
             .padding(20)
+            .frame(maxWidth: 680).frame(maxWidth: .infinity)      // на широком экране — читаемая длина строки
         }
         .navigationTitle("Episode")
         .navigationBarTitleDisplayMode(.inline)

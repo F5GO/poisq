@@ -118,6 +118,7 @@
     <string name="display_mode">Режим отображения</string>
     <string name="done">Готово</string>
     <string name="download">Скачать</string>
+    <string name="download_complete">Загрузка завершена</string>
     <string name="download_limit_reached">Лимит загрузок исчерпан</string>
     <string name="download_on_cellular">Загружать по мобильной сети</string>
     <string name="download_to_server">Скачать на сервер</string>
@@ -132,6 +133,7 @@
     <string name="edit_server">Сервер</string>
     <string name="edit_station">Правка станции</string>
     <string name="electronic">Электроника</string>
+    <string name="encrypted_sign_in_available">Есть защищённый вход</string>
     <string name="encryption_is_on">Шифрование включено</string>
     <string name="encrypts_everything_between_the_app_and_poisq">Шифрует весь обмен между приложением и poisq Studio. QR показан в poisq Studio → Настройки → Secure Transport.</string>
     <string name="end_of_track">До конца трека</string>
@@ -396,6 +398,7 @@
     <string name="the_current_song_with_a_play_pause">Текущая песня с кнопкой паузы.</string>
     <string name="the_key_of_this_server_has_changed">Ключ этого сервера изменился</string>
     <string name="the_qr_code_has_a_different_key">В QR другой ключ, чем у сохранённого сервера. Возможно, кто-то выдаёт себя за него. Продолжайте, только если вы сами сбросили Secure Transport в poisq Studio.</string>
+    <string name="the_qr_code_is_in_poisq_studio">QR показан в poisq Studio → Настройки → Secure Transport.</string>
     <string name="the_same_server_on_another_address_for">Тот же сервер по другому адресу, например дома или через VPN. Пробуются по порядку, когда основной адрес не отвечает.</string>
     <string name="the_saved_password_will_be_deleted_from">Сохранённый пароль будет удалён с этого устройства.</string>
     <string name="the_server_behind_x_is_unavailable">Сервер за адресом %1$s недоступен</string>
@@ -410,9 +413,8 @@
     <string name="this_is_not_a_poisq_qr_code">Это не QR poisq</string>
     <string name="this_server_accepts_only_a_secure_sign">Сервер принимает только защищённый вход. Отсканируйте QR из poisq Studio → Настройки → Secure Transport</string>
     <string name="this_server_accepts_only_the_secure_connection">Сервер теперь принимает только защищённое соединение. Добавьте его заново по QR из poisq Studio → Настройки → Secure Transport.</string>
-    <string name="this_server_is_protected_sign_in_with">Этот сервер защищён. Войдите через QR poisq в разделе «Дополнительно»</string>
-    <string name="this_server_supports_encrypted_sign_in_without">Сервер поддерживает защищённый вход. Без него пароль и музыку видят посредники, например CDN.</string>
-    <string name="this_server_uses_secure_transport">Сервер использует Secure Transport</string>
+    <string name="this_server_is_protected_sign_in_with">Этот сервер защищён. Войдите по его QR-коду poisq</string>
+    <string name="this_server_supports_encrypted_sign_in">Сервер поддерживает защищённый вход.</string>
     <string name="title">Название</string>
     <string name="too_many_attempts_try_again_later">Слишком много попыток. Повторите позже</string>
     <string name="top_rated">С высокой оценкой</string>
@@ -449,7 +451,9 @@
     <string name="back">Назад</string>
     <string name="no_results_for_x">Нет результатов: «%1$s»</string>
     <string name="sent_with_every_request_to_this_server_2">Отправляются с каждым запросом к этому серверу — для Cloudflare Access, Authelia и подобных. Значения хранятся в Android Keystore.</string>
+    <string name="server_key_required">Нужен ключ сервера</string>
     <string name="paste">Вставить</string>
+    <string name="paste_key">Вставить ключ</string>
     <string name="x_gb">%d ГБ</string>
     <string name="x_mb">%d МБ</string>
     <string name="move_up">Выше</string>

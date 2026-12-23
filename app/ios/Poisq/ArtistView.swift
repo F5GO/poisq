@@ -14,7 +14,7 @@ struct ArtistView: View {
     @State private var bioExpanded = false
     @State private var working = false
 
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
+    private let columns = [GridItem(.adaptive(minimum: 160), spacing: 14)]
 
     var body: some View {
         ScrollView {
@@ -45,6 +45,7 @@ struct ArtistView: View {
                 }.buttonStyle(.glass)
             }
             .controlSize(.large)
+            .frame(maxWidth: 420)                      // на широком экране кнопки не тянутся во всю ширину
             .disabled(working || albums.isEmpty)
         }
         .padding(.horizontal, 20)
