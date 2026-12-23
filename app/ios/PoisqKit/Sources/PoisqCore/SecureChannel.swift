@@ -202,6 +202,7 @@ public actor SecureChannel {
         let b = [UInt8](request.prefix(66))
         switch b.first {
         case 0x01, 0x03, 0x11, 0x12: return true
+        case ShareAction.operation: return ShareAction.isRepeatable(request)
         case 0x10:
             guard b.count >= 2, b.count >= 2 + Int(b[1]) else { return false }
             let method = String(decoding: b[2..<2 + Int(b[1])], as: UTF8.self)

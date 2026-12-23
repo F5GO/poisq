@@ -377,6 +377,7 @@
 #form-secure .form-group:last-of-type, .choice-list { margin-bottom: 0; }
 .choice-list + .cast-footer { margin-top: 18px; }
 .settings-section .cast-footer > .btn:last-child { margin-left: auto; }
+#sharing-state { margin-top: 16px; }
 #secure-devices { margin-top: 0; }
 #secure-devices .settings-row:first-child { border-top: 0; padding-top: 0; }
 #secure-devices .settings-row { color: var(--text-primary); }

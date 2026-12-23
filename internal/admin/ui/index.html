@@ -565,6 +565,43 @@
           <div id="secure-devices" class="form-hint" aria-live="polite">Загрузка...</div>
         </div>
 
+        <div class="cast-card">
+          <div class="cast-card-header">
+            <div>
+              <h2 class="cast-section-title cast-title-inline">Обмен музыкой</h2>
+              <p class="panel-desc">Пользователи смогут делиться музыкой с теми, у кого тоже есть poisq. Делятся из приложения, получатель скачивает только выбранные файлы. Принимает музыку администратор, тоже в приложении.</p>
+            </div>
+            <span id="sharing-badge" class="badge badge-muted" role="status">Проверка...</span>
+          </div>
+          <form id="form-sharing" class="cast-form" autocomplete="off">
+            <label class="metadata-checkbox"><input type="checkbox" id="sharing-send" aria-describedby="sharing-need-secure" /> Разрешить отправку</label>
+            <span class="form-hint hidden" id="sharing-need-secure">Сначала включите защищённое подключение: «Подключение приложения» выше.</span>
+            <div id="sharing-options" class="hidden">
+              <div class="form-group">
+                <label class="form-label" for="sharing-blocked">Кому отправка запрещена</label>
+                <input type="text" id="sharing-blocked" class="form-input mono" placeholder="alice, bob" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="sharing-blocked-hint" />
+                <span class="form-hint" id="sharing-blocked-hint">Имена пользователей Navidrome через запятую. Пусто — отправлять могут все.</span>
+              </div>
+            </div>
+            <label class="metadata-checkbox"><input type="checkbox" id="sharing-receive" aria-describedby="sharing-receive-hint" /> Разрешить приём</label>
+            <span class="form-hint" id="sharing-receive-hint"></span>
+            <div class="cast-footer">
+              <p id="sharing-status" class="form-hint cast-status-text settings-error" role="alert"></p>
+              <button type="submit" class="btn btn-primary" id="btn-save-sharing">Сохранить</button>
+            </div>
+          </form>
+          <div id="sharing-state" class="hidden">
+            <div class="settings-row" id="sharing-address-row">
+              <div><strong>Внешний адрес</strong><span class="form-hint" id="sharing-address" aria-live="polite"></span></div>
+              <button type="button" class="btn btn-secondary" id="btn-check-sharing">Проверить</button>
+            </div>
+            <div class="settings-row">
+              <div><strong>Сейчас открыто</strong><span class="form-hint" id="sharing-open"></span></div>
+              <button type="button" class="btn btn-danger-outline" id="btn-close-sharing">Остановить всё</button>
+            </div>
+          </div>
+        </div>
+
         <div id="secure-key-card" class="cast-card hidden">
           <div class="cast-card-header">
             <div>
@@ -737,7 +774,7 @@
   <script src="/lyrics.js?v=1.1.0"></script>
   <script src="/tasks.js?v=1.1.0"></script>
   <script src="/settings.js?v=1.0.0"></script>
-  <script src="/app.js?v=2.14.0"></script>
+  <script src="/app.js?v=2.15.0"></script>
   <script src="/timeline-editor.js?v=9.0.0"></script>
 </body>
 </html>

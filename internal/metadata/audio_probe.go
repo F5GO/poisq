@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
 	"os/exec"
 	"sort"
 	"strconv"
@@ -81,15 +82,49 @@ type probeJSON struct {
 	} `json:"streams"`
 }
 
+// receivedFormats — единственный формат, который ffprobe пробует для чужого файла с таким расширением.
+var receivedFormats = map[string]string{".flac": "flac", ".mp3": "mp3", ".m4a": "mov", ".ogg": "ogg", ".opus": "ogg", ".wav": "wav", ".wv": "wv"}
+
+// ProbeReceived проверяет файл, полученный с чужого сервера: содержимое обязано соответствовать расширению ext.
+// Остальные разборщики ffprobe отключены, переменные окружения с секретами ему не передаются. Теги здесь не важны.
+func (p *FFProbeAudioProber) ProbeReceived(ctx context.Context, path, ext string) error {
+	format, ok := receivedFormats[strings.ToLower(ext)]
+	if !ok {
+		return fmt.Errorf("unsupported audio extension %q", ext)
+	}
+	info, err := p.probe(ctx, path, []string{"PATH=" + os.Getenv("PATH")}, "-format_whitelist", format)
+	if err != nil {
+		return err
+	}
+	if seconds, err := strconv.ParseFloat(info.Format.Duration, 64); err != nil || !(seconds > 0) {
+		return fmt.Errorf("no duration")
+	}
+	for _, stream := range info.Streams {
+		if stream.CodecType == "audio" && stream.CodecName != "" {
+			return nil
+		}
+	}
+	return fmt.Errorf("no audio in file")
+}
+
 func (p *FFProbeAudioProber) Probe(ctx context.Context, path, trackID string) (LocalAudioMetadata, error) {
+	decoded, err := p.probe(ctx, path, nil)
+	if err != nil {
+		return LocalAudioMetadata{}, err
+	}
+	return mapAudioProbe(trackID, decoded)
+}
+
+func (p *FFProbeAudioProber) probe(ctx context.Context, path string, env []string, extra ...string) (probeJSON, error) {
 	timeout := p.timeout
 	if timeout <= 0 || timeout > time.Minute {
 		timeout = ffprobeTimeout
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(probeCtx, p.executable,
-		"-v", "error", "-protocol_whitelist", "file", "-show_format", "-show_streams", "-of", "json", path)
+	args := append([]string{"-v", "error", "-protocol_whitelist", "file"}, extra...)
+	cmd := exec.CommandContext(probeCtx, p.executable, append(args, "-show_format", "-show_streams", "-of", "json", path)...)
+	cmd.Env = env
 	cmd.WaitDelay = ffprobeWaitDelay
 	stdout := &limitedBuffer{limit: ffprobeOutputMax}
 	stderr := &limitedBuffer{limit: ffprobeStderrMax}
@@ -97,24 +132,24 @@ func (p *FFProbeAudioProber) Probe(ctx context.Context, path, trackID string) (L
 	cmd.Stderr = stderr
 	err := cmd.Run()
 	if probeCtx.Err() != nil {
-		return LocalAudioMetadata{}, fmt.Errorf("ffprobe timeout: %w", probeCtx.Err())
+		return probeJSON{}, fmt.Errorf("ffprobe timeout: %w", probeCtx.Err())
 	}
 	if stdout.overflow {
-		return LocalAudioMetadata{}, fmt.Errorf("ffprobe output exceeds %d bytes", ffprobeOutputMax)
+		return probeJSON{}, fmt.Errorf("ffprobe output exceeds %d bytes", ffprobeOutputMax)
 	}
 	if err != nil {
 		message := strings.TrimSpace(stderr.String())
 		if message == "" {
 			message = err.Error()
 		}
-		return LocalAudioMetadata{}, fmt.Errorf("ffprobe failed: %s", message)
+		return probeJSON{}, fmt.Errorf("ffprobe failed: %s", message)
 	}
 	var decoded probeJSON
 	decoder := json.NewDecoder(bytes.NewReader(stdout.Bytes()))
 	if err := decoder.Decode(&decoded); err != nil {
-		return LocalAudioMetadata{}, fmt.Errorf("decode ffprobe JSON: %w", err)
+		return probeJSON{}, fmt.Errorf("decode ffprobe JSON: %w", err)
 	}
-	return mapAudioProbe(trackID, decoded)
+	return decoded, nil
 }
 
 type limitedBuffer struct {

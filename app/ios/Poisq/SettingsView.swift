@@ -28,6 +28,12 @@ struct SettingsView: View {
                         }
                     }
                 }
+                if let sharing = model.sharing, sharing.send || sharing.receive || sharing.admin {
+                    Section {
+                        NavigationLink { SharingView() } label: { Label("Music Sharing", systemImage: "paperplane") }
+                            .badge(sharing.waiting)
+                    }
+                }
                 playbackSection
                 offlineSection
                 downloadsSection

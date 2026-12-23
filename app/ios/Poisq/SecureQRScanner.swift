@@ -3,6 +3,10 @@ import VisionKit
 
 /// Сканер QR сопряжения poisq на системном DataScannerViewController. Без камеры (симулятор) — вставка кода из буфера.
 struct SecureQRScannerSheet: View {
+    var title: LocalizedStringKey = "Scan poisq QR"
+    var pasteHint: LocalizedStringKey = "Copy the code from poisq Studio and paste it here."
+    /// С чего начинается нужный код: остальные рядом не закрывают сканер.
+    var prefix = "poisq-secure:"
     let onCode: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -12,7 +16,7 @@ struct SecureQRScannerSheet: View {
         NavigationStack {
             Group {
                 if hasCamera {
-                    QRScannerView { code in
+                    QRScannerView(prefix: prefix) { code in
                         onCode(code)
                         dismiss()
                     }
@@ -21,7 +25,7 @@ struct SecureQRScannerSheet: View {
                     ContentUnavailableView {
                         Label("Camera Unavailable", systemImage: "camera")
                     } description: {
-                        Text("Copy the code from poisq Studio and paste it here.")
+                        Text(pasteHint)
                     } actions: {
                         PasteButton(payloadType: String.self) { values in
                             guard let code = values.first else { return }
@@ -31,7 +35,7 @@ struct SecureQRScannerSheet: View {
                     }
                 }
             }
-            .navigationTitle("Scan poisq QR")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
@@ -51,6 +55,7 @@ struct SecureQRScannerSheet: View {
 }
 
 private struct QRScannerView: UIViewControllerRepresentable {
+    let prefix: String
     let onCode: (String) -> Void
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
@@ -67,17 +72,18 @@ private struct QRScannerView: UIViewControllerRepresentable {
         controller.stopScanning()
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(onCode: onCode) }
+    func makeCoordinator() -> Coordinator { Coordinator(prefix: prefix, onCode: onCode) }
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        private let prefix: String
         private let onCode: (String) -> Void
         private var delivered = false
-        init(onCode: @escaping (String) -> Void) { self.onCode = onCode }
+        init(prefix: String, onCode: @escaping (String) -> Void) { self.prefix = prefix; self.onCode = onCode }
 
         func dataScanner(_ scanner: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
             // Берём первый QR с текстом poisq; чужие коды игнорируем, чтобы не закрывать сканер случайным кодом рядом.
             for case .barcode(let code) in items {
-                guard !delivered, let text = code.payloadStringValue, text.hasPrefix("poisq-secure:") else { continue }
+                guard !delivered, let text = code.payloadStringValue, text.hasPrefix(prefix) else { continue }
                 delivered = true
                 onCode(text)
             }

@@ -173,6 +173,16 @@ final class AppModel {
     var openPlayerRequest = 0
     /// Что показать в системном окне «Поделиться».
     var shareItems: ShareItems?
+    /// Обмен музыкой: nil, если сервер его не умеет или профиль без шифрования.
+    private(set) var sharing: SharingStatus?
+    private(set) var shares: [MusicShare] = []
+    private(set) var imports: [MusicImport] = []
+    /// Куда администратор может добавить музыку из запросов.
+    private(set) var importLibraries: [MusicLibrary] = []
+    /// Приглашение, которое открыли, вставили или отсканировали (показывает лист «Получить музыку»).
+    var receivedInvitation: ReceivedInvitation?
+    /// Чем делятся (показывает лист «Поделиться»).
+    var sendTarget: SendTarget?
     /// Закреплённое на главной.
     let pins = PinStore()
     let history = PlayHistoryStore()
@@ -512,6 +522,7 @@ final class AppModel {
         reachabilityTask?.cancel(); sessionTickTask?.cancel(); sessionSaveTask?.cancel()
         pingClient = nil
         player = nil; client = nil; libraries = []; capabilities = .baseline
+        sharing = nil; shares = []; imports = []; importLibraries = []
         castZone = nil; castZones = []
     }
 
@@ -618,6 +629,7 @@ final class AppModel {
         }
         self.client = client; self.player = player
         libraries = []; capabilities = .baseline
+        sharing = nil; shares = []; imports = []; importLibraries = []
         castZone = nil; castZones = []
         Task {
             let caps = await client.detectCapabilities()
@@ -737,11 +749,42 @@ final class AppModel {
 
     /// «Показать альбом» из плеера.
     /// «Поделиться песней»: ссылка с сервера, если он умеет шары; иначе текст «Название — Исполнитель».
-    func share(_ song: Song) async {
+    func share(_ song: Song) async { shareItems = await shareText(for: song) }
+
+    func shareText(for song: Song) async -> ShareItems {
         let text = [song.title, song.displayArtist].compactMap { $0 }.joined(separator: " — ")
         var items: [Any] = [text]
         if let url = try? await client?.createShare(songID: song.id) { items.append(url) }
-        shareItems = ShareItems(items: items)
+        return ShareItems(items: items)
+    }
+
+    // MARK: Обмен музыкой
+
+    var canSendMusic: Bool { sharing?.send == true && !offline }
+
+    /// Разрешена ли отправка и сколько запросов ждёт решения: раз в минуту, пока приложение на экране. Ошибка связи прежнего ответа не стирает.
+    func refreshSharing() async {
+        guard let client, let channel = client.channel, !offline else { return }
+        do {
+            let status = try await channel.sharingStatus()
+            if self.client === client { sharing = status }
+        }
+        catch SharingError.unsupported { if self.client === client { sharing = nil } }
+        catch {}
+    }
+
+    /// Возвращает false, если список получить не удалось: прежний остаётся.
+    @discardableResult func loadShares() async -> Bool {
+        guard let client, let channel = client.channel, let list = try? await channel.shares(), self.client === client else { return false }
+        if list != shares { shares = list }
+        return true
+    }
+
+    @discardableResult func loadImports() async -> Bool {
+        guard let client, let channel = client.channel, let reply = try? await channel.musicImports(), self.client === client else { return false }
+        if reply.imports != imports { imports = reply.imports }
+        if let libraries = reply.libraries, libraries != importLibraries { importLibraries = libraries }
+        return true
     }
 
     func showAlbum(of song: Song) async {
@@ -885,6 +928,7 @@ final class AppModel {
         reachabilityTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.checkServer()
+                await self?.refreshSharing()
                 let ok = self?.serverReachable ?? true
                 try? await Task.sleep(for: .seconds(ok ? 60 : 6))
             }

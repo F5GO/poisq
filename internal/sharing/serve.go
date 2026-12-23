@@ -160,7 +160,7 @@ func (s *Service) claim(ctx context.Context, id [16]byte, secret, key [32]byte, 
 	}
 	defer tx.Rollback()
 	// Запись идёт первой: она берёт блокировку, и проверки внутри транзакции видят окончательное состояние.
-	// Совпавшие эмодзи — отказ: иначе перехвативший приглашение подобрал бы ключ с теми же эмодзи, что у друга.
+	// Совпавшие эмодзи — отказ: иначе перехвативший приглашение подобрал бы ключ с теми же эмодзи, что у получателя.
 	now := s.now()
 	res, err := tx.ExecContext(ctx, `INSERT INTO share_grants (share_id, key_hash, emoji, peer, state, created_at)
 		SELECT id, ?, ?, ?, 'pending', ? FROM shares WHERE id = ? AND state = 'open'
@@ -498,6 +498,21 @@ func (s *Service) begin(parent context.Context, id [16]byte) (context.Context, f
 			delete(s.active, id)
 		}
 	}, true
+}
+
+// interruptUnless обрывает выдачи пользователей, которым отправка больше не разрешена.
+func (s *Service) interruptUnless(allowed func(string) bool) {
+	s.mu.Lock()
+	ids := make([][16]byte, 0, len(s.active))
+	for id := range s.active {
+		ids = append(ids, id)
+	}
+	s.mu.Unlock()
+	for _, id := range ids {
+		if share, err := s.load(context.Background(), id); err != nil || !allowed(share.owner) {
+			s.interrupt(&id)
+		}
+	}
 }
 
 // interrupt обрывает выдачи раздачи id или всех, если id не задан.

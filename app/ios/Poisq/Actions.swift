@@ -66,7 +66,7 @@ struct SongMenuItems: View {
         Divider()
         Button("Add to Playlist…", systemImage: "text.badge.plus") { model.playlistTarget = PlaylistTarget(songs: [song]) }
         RatingMenu(song: song)
-        Button("Share…", systemImage: "square.and.arrow.up") { Task { await model.share(song) } }
+        ShareMenuItem { SendTarget(song) }
         if let player = model.player {
             let fav = player.isFavorite(song)
             Button(fav ? "Remove from Favorites" : "Add to Favorites", systemImage: fav ? "heart.slash" : "heart") {
@@ -122,6 +122,7 @@ struct AlbumMenu: ViewModifier {
             Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { run { model.player?.addToQueue($0) } }
             Button("Add to Playlist…", systemImage: "text.badge.plus") { run { model.playlistTarget = PlaylistTarget(songs: $0) } }
             if !model.offline { Button("Download", systemImage: "arrow.down.circle") { run { model.download($0) } } }
+            ShareMenuItem { SendTarget(album) }
         }
     }
 
@@ -141,6 +142,7 @@ struct PlaylistPinMenu: ViewModifier {
         content.contextMenu {
             let pinned = model.pins.isPinned(playlist: playlist)
             Button(pinned ? "Unpin from Home" : "Pin to Home", systemImage: pinned ? "pin.slash" : "pin") { model.pins.toggle(playlist: playlist) }
+            ShareMenuItem { SendTarget(playlist) }
         }
     }
 }

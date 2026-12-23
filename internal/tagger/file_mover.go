@@ -53,7 +53,7 @@ type FileMover struct {
 }
 
 func NewFileMover(guard *security.PathGuard, staging *db.StagingRepository, tracks *db.TrackRepository) *FileMover {
-	return &FileMover{guard: guard, staging: staging, tracks: tracks, moves: staging.FileMoveRepository(), freeSpace: availableBytes}
+	return &FileMover{guard: guard, staging: staging, tracks: tracks, moves: staging.FileMoveRepository(), freeSpace: AvailableBytes}
 }
 
 // Apply выполняет ожидающее предложение file_move.

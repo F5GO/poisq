@@ -4712,6 +4712,1304 @@
           }
         }
       }
+    },
+    "Sending music is turned off for you on this server": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом сервере отправка музыки для вас выключена"
+          }
+        }
+      }
+    },
+    "The server has no external address. The administrator sets it in poisq Studio → Settings": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У сервера нет внешнего адреса. Его задаёт администратор в poisq Studio → Настройки"
+          }
+        }
+      }
+    },
+    "Navidrome doesn't allow you to download music, so you can't send it either": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navidrome не разрешает вам скачивать музыку, поэтому и отправить её нельзя"
+          }
+        }
+      }
+    },
+    "This music is no longer available": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта музыка больше недоступна"
+          }
+        }
+      }
+    },
+    "Too much for one time: up to 500 songs and 50 GB": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слишком много за один раз: можно до 500 треков и 50 ГБ"
+          }
+        }
+      }
+    },
+    "Too many open shares. Close the ones you no longer need": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слишком много открытых раздач. Закройте ненужные"
+          }
+        }
+      }
+    },
+    "This has already been decided": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Решение уже принято"
+          }
+        }
+      }
+    },
+    "The server couldn't do this. Try again later": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер не смог этого сделать. Попробуйте позже"
+          }
+        }
+      }
+    },
+    "Show QR Code": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать QR-код"
+          }
+        }
+      }
+    },
+    "Valid For": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действует"
+          }
+        }
+      }
+    },
+    "1 hour": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 час"
+          }
+        }
+      }
+    },
+    "24 hours": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "24 часа"
+          }
+        }
+      }
+    },
+    "7 days": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 дней"
+          }
+        }
+      }
+    },
+    "Send Invitation…": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить приглашение…"
+          }
+        }
+      }
+    },
+    "Music from poisq: “%@”. To get it, paste this invitation in the poisq app: %@": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Музыка из poisq: «%1$@». Чтобы получить её, вставьте это приглашение в приложение poisq: %2$@"
+          }
+        }
+      }
+    },
+    "Not included, because they are unavailable: %lld": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недоступны и не войдут: %lld"
+          }
+        }
+      }
+    },
+    "QR code with the invitation": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR-код с приглашением"
+          }
+        }
+      }
+    },
+    "Valid until %@. Don't show it to anyone else.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действует до %@. Никому больше его не показывайте."
+          }
+        }
+      }
+    },
+    "Invitation": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приглашение"
+          }
+        }
+      }
+    },
+    "Close Access": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть доступ"
+          }
+        }
+      }
+    },
+    "Close access?": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть доступ?"
+          }
+        }
+      }
+    },
+    "Waiting for You": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждут вашего решения"
+          }
+        }
+      }
+    },
+    "Open": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открытые"
+          }
+        }
+      }
+    },
+    "Nothing Sent Yet": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы ещё ничего не отправляли"
+          }
+        }
+      }
+    },
+    "Music Sharing": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обмен музыкой"
+          }
+        }
+      }
+    },
+    "Sent": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправлено"
+          }
+        }
+      }
+    },
+    "Access closed": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доступ закрыт"
+          }
+        }
+      }
+    },
+    "Expired": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Срок истёк"
+          }
+        }
+      }
+    },
+    "Access is open": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доступ открыт"
+          }
+        }
+      }
+    },
+    "Downloading, %lld%%": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивает, %lld%%"
+          }
+        }
+      }
+    },
+    "Allowed, not started yet": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доступ есть, ещё не начал скачивать"
+          }
+        }
+      }
+    },
+    "Invitation valid until %@": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приглашение действует до %@"
+          }
+        }
+      }
+    },
+    "No active invitation": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет действующего приглашения"
+          }
+        }
+      }
+    },
+    "Contents": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Состав"
+          }
+        }
+      }
+    },
+    "Status": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Состояние"
+          }
+        }
+      }
+    },
+    "Several requests came in: someone else may have seen the invitation. Only one can be allowed.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пришло несколько запросов: приглашение мог увидеть кто-то ещё. Разрешить можно только один."
+          }
+        }
+      }
+    },
+    "Not Available": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недоступно"
+          }
+        }
+      }
+    },
+    "Allow": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить"
+          }
+        }
+      }
+    },
+    "Decline": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отклонить"
+          }
+        }
+      }
+    },
+    "Request": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрос"
+          }
+        }
+      }
+    },
+    "Share": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поделиться"
+          }
+        }
+      }
+    },
+    "Share Title or Link…": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поделиться названием или ссылкой…"
+          }
+        }
+      }
+    },
+    "Without the file, for any app.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без файла, в любое приложение."
+          }
+        }
+      }
+    },
+    "Touch and hold a song, album or playlist and choose “Share…”.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите и удерживайте трек, альбом или плейлист и выберите «Поделиться…»."
+          }
+        }
+      }
+    },
+    "The server doesn't answer at its external address, so the recipient couldn't download anything. The administrator can check it in poisq Studio": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер не отвечает по внешнему адресу, и получатель ничего не скачает. Администратор может проверить адрес в poisq Studio"
+          }
+        }
+      }
+    },
+    "If the recipient is nearby. The code works once, for 10 minutes, and whoever scans it gets access right away.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если получатель рядом. Код действует один раз, 10 минут, и кто его отсканирует, сразу получит доступ."
+          }
+        }
+      }
+    },
+    "The recipient asks for access, and you allow it in Settings → Music Sharing.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получатель запросит доступ, а вы разрешите его в «Настройки → Обмен музыкой»."
+          }
+        }
+      }
+    },
+    "The recipient will see your server's address. Music already copied can't be taken back.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получатель увидит адрес вашего сервера. Скопированную музыку отозвать нельзя."
+          }
+        }
+      }
+    },
+    "Recipient connected": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получатель подключился"
+          }
+        }
+      }
+    },
+    "The recipient should see the same emoji. If they differ, someone else scanned the code: close the access.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получатель должен видеть те же эмодзи. Если они отличаются, код отсканировал кто-то другой: закройте доступ."
+          }
+        }
+      }
+    },
+    "Scan this code in poisq on the recipient's phone": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отсканируйте код в poisq на телефоне получателя"
+          }
+        }
+      }
+    },
+    "The transfer stops right away. Songs already copied stay with the recipient.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передача остановится сразу. Скопированное останется у получателя."
+          }
+        }
+      }
+    },
+    "Access requested": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрошен доступ"
+          }
+        }
+      }
+    },
+    "Recipient": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получатель"
+          }
+        }
+      }
+    },
+    "Ask the recipient which emoji they see, by voice or in a chat you trust. Allow only if all four match.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросите у получателя, какие эмодзи он видит: голосом или в чате, которому доверяете. Разрешайте, только если совпали все четыре."
+          }
+        }
+      }
+    },
+    "Get Music": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получить музыку"
+          }
+        }
+      }
+    },
+    "Scan QR Code": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сканировать QR-код"
+          }
+        }
+      }
+    },
+    "Scan Invitation": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сканирование приглашения"
+          }
+        }
+      }
+    },
+    "Copy the invitation and paste it here.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопируйте приглашение и вставьте сюда."
+          }
+        }
+      }
+    },
+    "Paste Invitation": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставить приглашение"
+          }
+        }
+      }
+    },
+    "Copy the whole message with the invitation, then tap Paste.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопируйте сообщение с приглашением целиком и нажмите «Вставить»."
+          }
+        }
+      }
+    },
+    "Couldn't open the invitation": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось открыть приглашение"
+          }
+        }
+      }
+    },
+    "Confirm adding music from another server": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтвердите добавление музыки с другого сервера"
+          }
+        }
+      }
+    },
+    "Contacting the sender's server…": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связываемся с сервером отправителя…"
+          }
+        }
+      }
+    },
+    "From": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "От кого"
+          }
+        }
+      }
+    },
+    "Already in your library": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уже есть в медиатеке"
+          }
+        }
+      }
+    },
+    "Add to Library": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить в медиатеку"
+          }
+        }
+      }
+    },
+    "Ask to Add": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попросить добавить"
+          }
+        }
+      }
+    },
+    "The files come from another server. poisq checks them, but add music only from people you trust. The sender will see your server's IP address.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы придут с чужого сервера. poisq проверит их, но принимайте музыку только от тех, кому доверяете. Отправитель увидит IP-адрес вашего сервера."
+          }
+        }
+      }
+    },
+    "An administrator of your server decides whether to add this music.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавлять ли эту музыку, решит администратор вашего сервера."
+          }
+        }
+      }
+    },
+    "Music is received only over a secure connection. Connect to your server with the QR code from poisq Studio": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Музыку можно получить только через защищённое подключение. Подключитесь к своему серверу по QR-коду из poisq Studio"
+          }
+        }
+      }
+    },
+    "The invitation has expired, was already used, or the sender closed the access": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приглашение истекло, уже использовано или отправитель закрыл доступ"
+          }
+        }
+      }
+    },
+    "This server has a different key than last time. It may have been reinstalled, or someone is posing as it. Check with the sender.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ этого сервера не тот, что в прошлый раз. Возможно, его переустановили, а возможно, кто-то выдаёт себя за него. Уточните у отправителя."
+          }
+        }
+      }
+    },
+    "You have received music from this server before: %lld": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы уже получали музыку с этого сервера, раз: %lld"
+          }
+        }
+      }
+    },
+    "First time receiving music from this server.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С этого сервера вы получаете музыку впервые."
+          }
+        }
+      }
+    },
+    "Choose": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите"
+          }
+        }
+      }
+    },
+    "Free Space": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свободно"
+          }
+        }
+      }
+    },
+    "The user who asked can't see this library: they won't get this music.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тот, кто просил, не видит эту библиотеку: музыка ему не достанется."
+          }
+        }
+      }
+    },
+    "Everyone with access to this library will see the music.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Музыку увидят все, у кого есть доступ к этой библиотеке."
+          }
+        }
+      }
+    },
+    "Waiting for the administrator": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждёт администратора"
+          }
+        }
+      }
+    },
+    "Paused: not enough free space on the server": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пауза: на сервере не хватает места"
+          }
+        }
+      }
+    },
+    "Paused: the sender's server isn't answering": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пауза: сервер отправителя не отвечает"
+          }
+        }
+      }
+    },
+    "Paused: poisq can't write to the music folder": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пауза: poisq не может записать в папку с музыкой"
+          }
+        }
+      }
+    },
+    "Paused, will try again": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пауза, попробуем ещё раз"
+          }
+        }
+      }
+    },
+    "Waiting for the sender to allow access": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждёт разрешения отправителя"
+          }
+        }
+      }
+    },
+    "Adding to the library": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавляется в медиатеку"
+          }
+        }
+      }
+    },
+    "Waiting for Navidrome to find the songs": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждёт, пока Navidrome найдёт треки"
+          }
+        }
+      }
+    },
+    "Added": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавлено"
+          }
+        }
+      }
+    },
+    "The administrator declined": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Администратор отказал"
+          }
+        }
+      }
+    },
+    "Stopped": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановлено"
+          }
+        }
+      }
+    },
+    "The sender declined": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправитель отказал"
+          }
+        }
+      }
+    },
+    "The sender closed the access, or it expired": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправитель закрыл доступ, или срок истёк"
+          }
+        }
+      }
+    },
+    "None of the songs could be received": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни один трек получить не удалось"
+          }
+        }
+      }
+    },
+    "Stopped: whoever allowed it is no longer an administrator": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановлено: разрешивший больше не администратор"
+          }
+        }
+      }
+    },
+    "Stopped: another server is answering at the sender's address": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановлено: по адресу отправителя отвечает другой сервер"
+          }
+        }
+      }
+    },
+    "Couldn't be received: %lld": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось получить: %lld"
+          }
+        }
+      }
+    },
+    "Navidrome hasn't found all the songs yet. They will appear after its next scan.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navidrome нашёл ещё не все треки. Они появятся после следующего сканирования."
+          }
+        }
+      }
+    },
+    "The songs were added, but the playlist wasn't created.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Треки добавлены, но плейлист не создан."
+          }
+        }
+      }
+    },
+    "Asked by": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просит"
+          }
+        }
+      }
+    },
+    "Your Emoji": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваши эмодзи"
+          }
+        }
+      }
+    },
+    "Tell the sender these four emoji, by voice or in a chat you both trust. They will see the same ones and allow access.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите отправителю эти четыре эмодзи: голосом или в чате, которому оба доверяете. Он увидит такие же и разрешит доступ."
+          }
+        }
+      }
+    },
+    "You can close the app: the server continues on its own.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение можно закрыть: сервер продолжит сам."
+          }
+        }
+      }
+    },
+    "Your Decision": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваше решение"
+          }
+        }
+      }
+    },
+    "Stop Receiving": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить приём"
+          }
+        }
+      }
+    },
+    "Stop receiving?": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить приём?"
+          }
+        }
+      }
+    },
+    "What has been downloaded will be deleted. To get the music again, you will need a new invitation.": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачанное удалится. Чтобы получить музыку снова, понадобится новое приглашение."
+          }
+        }
+      }
+    },
+    "Requests to Add Music": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просят добавить музыку"
+          }
+        }
+      }
+    },
+    "Receiving": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получаю"
+          }
+        }
+      }
+    },
+    "Received Earlier": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получено раньше"
+          }
+        }
+      }
+    },
+    "Sent Earlier": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправлено раньше"
+          }
+        }
+      }
+    },
+    "Receiving music is turned off on this server. The administrator turns it on in poisq Studio": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приём музыки на этом сервере выключен. Его включает администратор в poisq Studio"
+          }
+        }
+      }
+    },
+    "This isn't a poisq invitation, or it was copied only in part": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это не приглашение poisq, или оно скопировано не целиком"
+          }
+        }
+      }
+    },
+    "This invitation was created on your own server": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это приглашение создано на вашем же сервере"
+          }
+        }
+      }
+    },
+    "The sender's server isn't answering. Try again later": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер отправителя не отвечает. Попробуйте позже"
+          }
+        }
+      }
+    },
+    "The list has changed. Open the invitation again": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список изменился. Откройте приглашение ещё раз"
+          }
+        }
+      }
+    },
+    "There isn't enough free space on the server": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На сервере не хватает места"
+          }
+        }
+      }
+    },
+    "Only an administrator can do this": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это может сделать только администратор"
+          }
+        }
+      }
+    },
+    "Add To": {
+      "extractionState": "stale",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Куда добавить"
+          }
+        }
+      }
     }
   },
   "version": "1.1"

@@ -43,6 +43,11 @@ struct AlbumView: View {
         }
         .listStyle(.plain)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if model.canSendMusic {
+                ToolbarItem(placement: .topBarTrailing) { ShareMenuItem { SendTarget(detailedAlbum ?? album) } }
+            }
+        }
         .overlay { if !loaded && !failed { ProgressView() } }
         .task(id: album.id) { await load() }
     }

@@ -144,6 +144,66 @@ func initPoisqSchema(sqliteDB *sql.DB) error {
 	-- Один получатель на раздачу: второе подтверждение невозможно даже при ошибке в коде.
 	CREATE UNIQUE INDEX IF NOT EXISTS idx_share_grants_single ON share_grants(share_id) WHERE state IN ('approved', 'done');
 
+	-- Приём музыки: чужая раздача, её список и ход загрузки. secret_enc — приглашение и ключ получателя, зашифрованы
+	-- KeyCipher и стираются по завершении.
+	CREATE TABLE IF NOT EXISTS share_imports (
+		id BLOB PRIMARY KEY,
+		share_id BLOB NOT NULL,
+		installation BLOB NOT NULL,
+		root_key BLOB NOT NULL,
+		requester TEXT NOT NULL,
+		requester_nav_id TEXT NOT NULL,
+		requester_device TEXT NOT NULL,
+		approver TEXT NOT NULL DEFAULT '',
+		approver_nav_id TEXT NOT NULL DEFAULT '',
+		approver_device TEXT NOT NULL DEFAULT '',
+		peer TEXT NOT NULL,
+		host TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		title TEXT NOT NULL,
+		count INTEGER NOT NULL,
+		size INTEGER NOT NULL,
+		list_digest BLOB NOT NULL,
+		emoji TEXT NOT NULL,
+		secret_enc TEXT NOT NULL,
+		state TEXT NOT NULL,
+		claim TEXT NOT NULL DEFAULT '',
+		note TEXT NOT NULL DEFAULT '',
+		library_id INTEGER NOT NULL DEFAULT 0,
+		library_dir TEXT NOT NULL DEFAULT '',
+		playlist_id TEXT NOT NULL DEFAULT '',
+		playlist_tried INTEGER NOT NULL DEFAULT 0,
+		attempts INTEGER NOT NULL DEFAULT 0,
+		next_at INTEGER NOT NULL DEFAULT 0,
+		scan_at INTEGER NOT NULL DEFAULT 0,
+		created_at INTEGER NOT NULL,
+		progress_at INTEGER NOT NULL,
+		closed_at INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE INDEX IF NOT EXISTS idx_share_imports_state ON share_imports(state, next_at);
+	CREATE UNIQUE INDEX IF NOT EXISTS idx_share_imports_active ON share_imports(share_id) WHERE state IN ('pending', 'accepted', 'publishing', 'indexing');
+	CREATE TABLE IF NOT EXISTS share_import_items (
+		import_id BLOB NOT NULL REFERENCES share_imports(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL,
+		meta TEXT NOT NULL,
+		state TEXT NOT NULL DEFAULT 'new',
+		version BLOB,
+		size INTEGER NOT NULL DEFAULT 0,
+		offset INTEGER NOT NULL DEFAULT 0,
+		sha256 BLOB,
+		failures INTEGER NOT NULL DEFAULT 0,
+		target TEXT NOT NULL DEFAULT '',
+		song_id TEXT NOT NULL DEFAULT '',
+		PRIMARY KEY (import_id, position)
+	);
+	-- Серверы, от которых уже принимали: сменившийся ключ заметен.
+	CREATE TABLE IF NOT EXISTS share_peers (
+		installation BLOB PRIMARY KEY,
+		root_key BLOB NOT NULL,
+		imports INTEGER NOT NULL DEFAULT 0,
+		last_at INTEGER NOT NULL
+	);
+
 	CREATE TABLE IF NOT EXISTS tracks (
 		id TEXT PRIMARY KEY,
 		file_path TEXT NOT NULL,

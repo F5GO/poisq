@@ -133,10 +133,31 @@ func (s *Service) relativePath(libraryPath, filePath string) (string, error) {
 	if !filepath.IsAbs(filePath) { // Navidrome до 0.55 хранил полный путь
 		filePath = filepath.Join(libraryPath, filePath)
 	}
-	for _, root := range s.musicPaths {
-		if rel, ok := strings.CutPrefix(filepath.Clean(filePath), strings.TrimSuffix(root, "/")+"/"); ok && filepath.IsLocal(rel) {
-			return rel, nil
-		}
+	if rel, ok := insideMusic(s.musicPaths, filePath); ok && rel != "." {
+		return rel, nil
 	}
 	return "", errNotAllowed
+}
+
+// musicRoots — корень медиатеки и он же без символических ссылок.
+func musicRoots(path string) []string {
+	root := filepath.Clean(path)
+	if resolved, err := filepath.EvalSymlinks(root); err == nil && resolved != root {
+		return []string{root, resolved}
+	}
+	return []string{root}
+}
+
+// insideMusic возвращает путь относительно корня медиатеки; для самого корня — ".".
+func insideMusic(roots []string, path string) (string, bool) {
+	path = filepath.Clean(path)
+	for _, root := range roots {
+		if path == root {
+			return ".", true
+		}
+		if rel, ok := strings.CutPrefix(path, strings.TrimSuffix(root, "/")+"/"); ok && filepath.IsLocal(rel) {
+			return rel, true
+		}
+	}
+	return "", false
 }

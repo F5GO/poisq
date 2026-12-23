@@ -79,7 +79,7 @@ func ParseInvite(text string) (Invite, error) {
 // RootKey — корневой ключ установки отправителя.
 func (i Invite) RootKey() ed25519.PublicKey { return i.Root[:] }
 
-// Emoji — 4 эмодзи, по которым люди убеждаются, что запрос пришёл именно от друга.
+// Emoji — 4 эмодзи, по которым люди убеждаются, что запрос пришёл именно от нужного человека.
 func Emoji(share [16]byte, key [32]byte) string {
 	b := append([]byte(emojiLabel), share[:]...)
 	return strings.Join(securetransport.DigestEmoji(sha256.Sum256(append(b, key[:]...))), " ")

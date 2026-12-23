@@ -4,8 +4,8 @@ package tagger
 
 import "syscall"
 
-// availableBytes — свободное место для непривилегированного процесса на файловой системе папки.
-func availableBytes(dir string) (uint64, error) {
+// AvailableBytes — свободное место для непривилегированного процесса на файловой системе папки.
+func AvailableBytes(dir string) (uint64, error) {
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(dir, &st); err != nil {
 		return 0, err

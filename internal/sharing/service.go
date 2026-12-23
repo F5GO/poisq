@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -81,9 +80,10 @@ var (
 	ErrTaken = errors.New("sharing: already decided")
 )
 
-// Settings — выключатель отдачи. По умолчанию выключено.
+// Settings — выключатели отдачи и приёма. По умолчанию выключено всё.
 type Settings struct {
-	Send bool `json:"send"`
+	Send    bool `json:"send"`
+	Receive bool `json:"receive,omitempty"`
 	// Blocked — имена пользователей, которым администратор запретил отправлять.
 	Blocked []string `json:"blocked,omitempty"`
 }
@@ -130,8 +130,8 @@ type Config struct {
 	Installation  *securetransport.Installation
 	// MusicPath — корень медиатеки, каким его видит Navidrome и poisq.
 	MusicPath string
-	// Reach проверяет внешний адрес.
-	Reach func(context.Context) error
+	// Reach проверяет внешний адрес; fresh — не полагаться на недавний ответ.
+	Reach func(ctx context.Context, fresh bool) error
 	// CanDownload узнаёт у Navidrome, можно ли скачивать пользователю устройства.
 	CanDownload func(ctx context.Context, deviceID string) (bool, error)
 }
@@ -141,6 +141,7 @@ type Service struct {
 	Config
 	musicPaths []string // MusicPath и он же без символических ссылок
 	now        func() time.Time
+	receiver   *Receiver // приём; nil, если не подключён
 
 	mu     sync.Mutex
 	active map[[16]byte]map[*transfer]struct{}
@@ -148,15 +149,11 @@ type Service struct {
 
 // New создаёт службу раздач.
 func New(c Config) *Service {
-	root := filepath.Clean(c.MusicPath)
-	paths := []string{root}
-	if resolved, err := filepath.EvalSymlinks(root); err == nil && resolved != root {
-		paths = append(paths, resolved)
-	}
-	return &Service{Config: c, musicPaths: paths, now: time.Now, active: make(map[[16]byte]map[*transfer]struct{})}
+	return &Service{Config: c, musicPaths: musicRoots(c.MusicPath), now: time.Now, active: make(map[[16]byte]map[*transfer]struct{})}
 }
 
-func (s *Service) settings() (Settings, error) {
+// Settings читает настройку при каждом обращении: выключатель действует сразу.
+func (s *Service) Settings() (Settings, error) {
 	var st Settings
 	raw, err := db.GetSetting(s.DB, settingsKey)
 	if err != nil || raw == "" {
@@ -186,16 +183,21 @@ func clean(v string, limit int) string {
 
 func digest(b []byte) []byte { h := sha256.Sum256(b); return h[:] }
 
+// maySend — ErrDisabled, если отправка выключена или запрещена пользователю.
+func (s *Service) maySend(actor Actor) error {
+	st, err := s.Settings()
+	if err == nil && !st.allows(actor.User) {
+		err = ErrDisabled
+	}
+	return err
+}
+
 // Create фиксирует список файлов выбранного. Наружу до приглашения ничего не доступно.
 func (s *Service) Create(ctx context.Context, actor Actor, kind, sourceID string) (Share, error) {
-	st, err := s.settings()
-	if err != nil {
+	if err := s.maySend(actor); err != nil {
 		return Share{}, err
 	}
-	if !st.allows(actor.User) {
-		return Share{}, ErrDisabled
-	}
-	if err := s.Reach(ctx); err != nil {
+	if err := s.Reach(ctx, false); err != nil {
 		return Share{}, err
 	}
 	if ok, err := s.CanDownload(ctx, actor.DeviceID); err != nil {
@@ -258,6 +260,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, kind, sourceID string
 		kept = append(kept, song)
 	}
 	if len(kept) == 0 {
+		logger.Warn("[SHARE] Ни один файл не открылся в медиатеке poisq (%d): проверьте, что MUSIC_PATH совпадает с путём в Navidrome", len(songs))
 		return Share{}, ErrNotFound
 	}
 	if share.Size > MaxShareSize {
@@ -332,6 +335,9 @@ func (s *Service) Invite(ctx context.Context, actor Actor, id [16]byte, qr bool,
 	if err != nil {
 		return "", err
 	}
+	if err := s.maySend(actor); err != nil { // владельцу называем причину, посторонний сюда не дойдёт
+		return "", err
+	}
 	if _, err := s.usable(ctx, share); err != nil {
 		return "", ErrNotFound
 	}
@@ -375,6 +381,9 @@ func (s *Service) Decide(ctx context.Context, actor Actor, id [16]byte, grant in
 	if !allow {
 		res, err := s.DB.ExecContext(ctx, "UPDATE share_grants SET state = 'denied' WHERE id = ? AND share_id = ? AND state = 'pending'", grant, id[:])
 		return decided(res, err)
+	}
+	if err := s.maySend(actor); err != nil {
+		return err
 	}
 	if _, err := s.usable(ctx, share); err != nil {
 		return ErrNotFound
@@ -514,7 +523,7 @@ func (s *Service) own(ctx context.Context, actor Actor, id [16]byte) (shareRow, 
 // usable проверяет условия, общие для всех запросов: отдача включена и разрешена владельцу, адрес и ключи установки
 // прежние, раздача открыта, устройство владельца не отозвано, сам он есть в Navidrome и это тот же человек.
 func (s *Service) usable(ctx context.Context, share shareRow) (account, error) {
-	st, err := s.settings()
+	st, err := s.Settings()
 	if err != nil {
 		return account{}, err
 	}

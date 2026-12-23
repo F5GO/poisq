@@ -28,6 +28,10 @@
 | `artist_biographies` | Итоговая привязка: ссылка на `automatic_candidate_id` (`ON DELETE RESTRICT`) и независимые поля `manual_text` / `manual_source_url`. |
 | `artist_bio_jobs` | Состояние фоновых задач сбора биографий (`queued`, `running`, `ready`, `no_data`, `retryable`). |
 | `artist_bio_web_cache` | Кэш результатов Tavily Search по `(artist_id, query_version)` с `expires_at`. |
+| `shares`, `share_items` | Обмен музыкой: раздача и её неизменный список файлов. |
+| `share_invites`, `share_grants` | Приглашения и получатели. Секрет приглашения и ключ получателя хранятся только как SHA-256. |
+| `share_imports`, `share_import_items` | Приём музыки: ход, согласия, место каждого файла. Секрет приглашения зашифрован мастер-ключом и стирается, когда приём окончен. |
+| `share_peers` | Серверы, от которых уже принимали музыку: по ним видно, что ключ сменился. |
 
 ---
 

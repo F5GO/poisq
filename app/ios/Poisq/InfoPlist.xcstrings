@@ -18,6 +18,24 @@
           }
         }
       }
+    },
+    "NSFaceIDUsageDescription": {
+      "comment": "Face ID permission: confirming music from another server.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face ID confirms that it's you who adds music from another server."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face ID подтверждает, что музыку с другого сервера добавляете именно вы."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

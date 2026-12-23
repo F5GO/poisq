@@ -26,6 +26,7 @@ import (
 	"github.com/F5GO/poisq/internal/metadata"
 	"github.com/F5GO/poisq/internal/securetransport"
 	"github.com/F5GO/poisq/internal/security"
+	"github.com/F5GO/poisq/internal/sharing"
 	"github.com/F5GO/poisq/internal/tagger"
 	"github.com/F5GO/poisq/internal/worker"
 )
@@ -55,6 +56,7 @@ type AdminServer struct {
 	publicAccess    *security.PublicAccess
 	secureTransport *securetransport.Installation
 	secureAccounts  *securetransport.Accounts
+	sharing         *sharing.Service
 	biographies     *artistbio.Store
 	biographyJobs   interface {
 		Request(context.Context, string, bool) (<-chan struct{}, artistbio.JobState, error)
@@ -178,6 +180,9 @@ func NewAdminServer(
 	mux.HandleFunc("/api/v1/secure-transport/qr.svg", s.handleSecureTransportQR)
 	mux.HandleFunc("/api/v1/secure-transport/reset", s.handleSecureTransportReset)
 	mux.HandleFunc("/api/v1/secure-transport/devices", s.handleSecureDevices)
+	mux.HandleFunc("/api/v1/sharing", s.handleSharing)
+	mux.HandleFunc("/api/v1/sharing/address", s.handleSharingAddress)
+	mux.HandleFunc("/api/v1/sharing/close-all", s.handleSharingCloseAll)
 	mux.HandleFunc("/api/v1/navidrome/account", s.handleNavidromeAccount)
 	mux.HandleFunc("/api/v1/artist-biographies", s.handleArtistBiographies)
 	mux.HandleFunc("/api/v1/artist-biographies/detail", s.handleArtistBiographyDetail)

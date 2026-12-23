@@ -28,6 +28,10 @@ The service works with two SQLite databases through the pure-Go driver `modernc.
 | `artist_biographies` | The final binding: a reference to `automatic_candidate_id` (`ON DELETE RESTRICT`) and independent `manual_text` / `manual_source_url` fields. |
 | `artist_bio_jobs` | State of background biography jobs (`queued`, `running`, `ready`, `no_data`, `retryable`). |
 | `artist_bio_web_cache` | Cache of Tavily Search results by `(artist_id, query_version)` with `expires_at`. |
+| `shares`, `share_items` | Music sharing: a share and its fixed list of files. |
+| `share_invites`, `share_grants` | Invites and recipients. The invite secret and the recipient key are stored only as SHA-256. |
+| `share_imports`, `share_import_items` | Receiving music: progress, approvals, and where each file went. The invite secret is encrypted with the master key and erased when receiving ends. |
+| `share_peers` | Servers that music has already been received from, so a changed key is noticed. |
 
 ---
 

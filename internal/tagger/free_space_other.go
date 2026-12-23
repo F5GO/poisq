@@ -4,6 +4,7 @@ package tagger
 
 import "errors"
 
-func availableBytes(string) (uint64, error) {
+// AvailableBytes — свободное место; на этой системе неизвестно.
+func AvailableBytes(string) (uint64, error) {
 	return 0, errors.New("free space check is not supported")
 }

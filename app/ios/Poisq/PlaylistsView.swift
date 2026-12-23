@@ -147,9 +147,13 @@ struct PlaylistView: View {
         .alert("Couldn't complete the action", isPresented: $actionFailed) { Button("OK", role: .cancel) {} }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if !canEdit, model.canSendMusic {
+                ToolbarItem(placement: .topBarTrailing) { ShareMenuItem { SendTarget(playlist) } }
+            }
             if canEdit {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("More", systemImage: "ellipsis") {
+                        ShareMenuItem { SendTarget(playlist) }
                         Button("Rename…", systemImage: "pencil") { newName = name.isEmpty ? playlist.name : name; renaming = true }
                         Button("Delete Playlist", systemImage: "trash", role: .destructive) { confirmDelete = true }
                     }

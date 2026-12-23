@@ -305,6 +305,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initNavidromeAccountForm();
   initPublicAccessForm();
   initSecureTransportForm();
+  initSharingForm();
   initBiographyStudio();
   initSourcesSettings();
   window.addEventListener("popstate", applyRoute);
@@ -511,7 +512,7 @@ function activateTab(tabName) {
     loadCastSettings();
     loadNavidromeAccount();
     loadPublicAccess();
-    loadSecureTransport();
+    loadSecureTransport().then(() => loadSharing());
     loadSecureDevices();
     loadServiceStatus();
     loadSourcesSettings();
@@ -2173,6 +2174,7 @@ async function loadSecureTransport(payload = null) {
     ? `№ ${res.currentEpoch}, действует до ${new Date(res.certificateExpiresAt * 1000).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}` : "";
   syncSecureSave();
   syncAccessAvailability();
+  syncSharing();
   return res;
 }
 
@@ -2236,6 +2238,139 @@ async function loadSecureDevices(payload = null) {
     btn.disabled = false;
   }));
   return res;
+}
+
+function initSharingForm() {
+  const send = document.getElementById("sharing-send");
+  const save = document.getElementById("btn-save-sharing");
+  const receive = document.getElementById("sharing-receive");
+  send?.addEventListener("change", syncSharing);
+  receive?.addEventListener("change", syncSharing);
+  document.getElementById("form-sharing")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const prev = state.sharing || {};
+    const blocked = document.getElementById("sharing-blocked").value.split(",").map(s => s.trim()).filter(Boolean);
+    if (send.checked && !prev.send && !await confirmDialog({
+      title: "Разрешить отправку музыки?",
+      message: "Ничего не отправится само: каждый раз решает тот, кто делится.",
+      details: [
+        "Получатель узнает внешний адрес сервера",
+        "Скопированную музыку отозвать нельзя",
+        "За права на музыку отвечает тот, кто ею делится"
+      ],
+      confirmLabel: "Разрешить"
+    })) return;
+    if (!send.checked && prev.send && prev.open && !await confirmDialog({
+      title: "Запретить отправку?",
+      message: "Начатые передачи остановятся. Открытые раздачи останутся и заработают, если разрешить отправку снова.",
+      confirmLabel: "Запретить",
+      tone: "danger"
+    })) return;
+    if (receive.checked && !prev.receive && !await confirmDialog({
+      title: "Разрешить приём музыки?",
+      message: "Само ничего не добавится: каждый приём разрешает администратор в приложении.",
+      details: [
+        "Файлы придут с чужого сервера. poisq проверит их, но полной гарантии проверка не даёт",
+        "Отправитель узнает внешний IP-адрес этого сервера",
+        "Существующие файлы не изменятся"
+      ],
+      confirmLabel: "Разрешить"
+    })) return;
+    save.disabled = true;
+    const res = await loadSharing({ send: send.checked, blocked, receive: receive.checked });
+    syncSharing();
+    if (res) showToast("Настройки обмена сохранены", "success");
+  });
+  document.getElementById("btn-check-sharing")?.addEventListener("click", checkSharingAddress);
+  document.getElementById("btn-close-sharing")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    if (!await confirmDialog({
+      title: "Остановить весь обмен?",
+      message: "Приглашения перестанут действовать, начатые передачи и приём оборвутся. Отменить нельзя, но можно начать заново.",
+      confirmLabel: "Остановить",
+      tone: "danger"
+    })) return;
+    btn.disabled = true;
+    try {
+      applySharing(await fetchApi("/sharing/close-all", "POST", {}));
+      showToast("Обмен остановлен", "success");
+    } catch (err) {
+      showToast(`Не удалось: ${err.message}`, "error");
+      btn.disabled = false;
+    }
+  });
+}
+
+// Отправлять можно только через защищённое подключение; выключить отправку можно всегда.
+function syncSharing() {
+  const send = document.getElementById("sharing-send");
+  const secure = !!state.secure?.enabled;
+  send.disabled = !secure && !send.checked;
+  const receive = document.getElementById("sharing-receive");
+  const block = state.sharing?.receiveBlock;
+  receive.disabled = !receive.checked && (!secure || !!block);
+  document.getElementById("sharing-receive-hint").textContent = {
+    root: "Недоступен: poisq работает от root. Задайте обычного пользователя в docker-compose.yml.",
+    keys: "Недоступен: ключи poisq лежат в папке Navidrome. Вынесите их в отдельную папку.",
+    ffprobe: "Недоступен: не найден ffprobe, без него полученные файлы не проверить."
+  }[block] || (block ? "Недоступен на этом сервере." : "Просить может любой пользователь, добавляет музыку только администратор.");
+  document.getElementById("btn-save-sharing").disabled = send.disabled && receive.disabled;
+  document.getElementById("sharing-need-secure").classList.toggle("hidden", secure);
+  document.getElementById("sharing-options").classList.toggle("hidden", !send.checked);
+  document.getElementById("sharing-state").classList.toggle("hidden", !state.sharing?.send && !state.sharing?.receive && !state.sharing?.open && !state.sharing?.imports);
+  document.getElementById("sharing-address-row").classList.toggle("hidden", !state.sharing?.send);
+  const badge = document.getElementById("sharing-badge");
+  if (!state.sharing) return;
+  const { send: sends, receive: receives } = state.sharing;
+  if ((sends || receives) && !secure) setBadge(badge, "danger", "Нет подключения");
+  else setBadge(badge, sends || receives ? "success" : "muted", sends && receives ? "Разрешён" : sends ? "Только отправка" : receives ? "Только приём" : "Выключен");
+}
+
+function applySharing(res) {
+  state.sharing = res;
+  document.getElementById("sharing-send").checked = !!res.send;
+  document.getElementById("sharing-blocked").value = (res.blocked || []).join(", ");
+  document.getElementById("sharing-receive").checked = !!res.receive;
+  document.getElementById("sharing-open").textContent = `Раздач: ${res.open || 0}, приёмов: ${res.imports || 0}`;
+  document.getElementById("btn-close-sharing").disabled = !res.open && !res.imports;
+  syncSharing();
+}
+
+async function loadSharing(payload = null) {
+  const status = document.getElementById("sharing-status");
+  if (!status) return null;
+  const wasOn = !!state.sharing?.send;
+  let res;
+  try {
+    res = payload ? await fetchApi("/sharing", "POST", payload) : await fetchApi("/sharing");
+  } catch (err) {
+    status.textContent = `Не удалось: ${err.message}`;
+    if (!payload) setBadge(document.getElementById("sharing-badge"), "danger", "Нет данных");
+    return null;
+  }
+  status.textContent = "";
+  applySharing(res);
+  const address = document.getElementById("sharing-address");
+  if (res.send && !wasOn && payload) checkSharingAddress();
+  else if (!address.textContent) address.textContent = "Получатель скачивает через него. Проверьте, что адрес ведёт на этот сервер.";
+  return res;
+}
+
+async function checkSharingAddress() {
+  const btn = document.getElementById("btn-check-sharing");
+  const text = document.getElementById("sharing-address");
+  btn.disabled = true;
+  text.textContent = "Проверяю...";
+  try {
+    const { address } = await fetchApi("/sharing/address", "POST", {});
+    text.textContent = {
+      ready: "Работает: по нему отвечает этот сервер.",
+      none: "Не задан. Укажите его в «Подключении приложения»."
+    }[address] || "По нему не отвечает этот сервер. Проверьте домен и туннель. Пока адрес не заработает, поделиться не получится.";
+  } catch (err) {
+    text.textContent = `Не удалось проверить: ${err.message}`;
+  }
+  btn.disabled = false;
 }
 
 async function loadPublicAccess(payload = null) {

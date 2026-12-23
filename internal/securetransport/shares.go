@@ -9,6 +9,7 @@ import (
 
 // Операции обмена музыкой. Разбор тел и права — в ShareService (internal/sharing), здесь только тип сессии.
 //
+//	manage:  JSON с действием пользователя сессии; ответ: status · JSON
 //	preview: номер [16] · S [32] · страница u16
 //	claim:   номер [16] · S [32] · K [32] · u8 len · имя установки
 //	resume:  номер [16] · K [32]; ответ: status · срок сессии u32
@@ -16,6 +17,7 @@ import (
 //	digest:  файл u32 · вид u8 · версия [16]
 //	done:    пусто
 const (
+	OpShareManage  byte = 0x13
 	OpSharePreview byte = 0x20
 	OpShareClaim   byte = 0x21
 	OpShareResume  byte = 0x22
@@ -35,10 +37,14 @@ const (
 	maxShareSessionsPerGrant = 4
 	shareAttemptsPerMinute   = 60
 	shareAttemptsBurst       = 60
+	shareManagePerMinute     = 120
+	shareManageBurst         = 60
 )
 
 // ShareService обслуживает раздачи. Сессии она не видит: получатель известен ей только по номеру grant.
 type ShareService interface {
+	// Manage выполняет действие вошедшего пользователя: создать раздачу, пригласить, разрешить, закрыть.
+	Manage(ctx context.Context, user, deviceID string, body []byte, w io.Writer) error
 	// Guest отвечает на preview и claim в сессии без входа.
 	Guest(ctx context.Context, op byte, body []byte, w io.Writer) error
 	// Open проверяет подтверждённый ключ получателя; ненулевой grant — сессию можно привязать.
@@ -51,6 +57,7 @@ type ShareService interface {
 func (s *Server) SetShares(shares ShareService) {
 	s.shares = shares
 	s.shareAttempts = newRateLimiter(shareAttemptsPerMinute, shareAttemptsBurst, maxRateEntries)
+	s.shareManage = newRateLimiter(shareManagePerMinute, shareManageBurst, maxRateEntries)
 }
 
 // guest — сессия без входа и без раздачи.
@@ -133,4 +140,23 @@ func (s *Server) bindShare(sess *Session, grant int64, now time.Time) bool {
 	limit(maxShareSessionsPerGrant, func(g int64) bool { return g == grant })
 	limit(maxShareSessions, func(g int64) bool { return g != 0 })
 	return true
+}
+
+// manageShares передаёт действие пользователя службе обмена. Имя и устройство берутся только из сессии.
+func (s *Server) manageShares(ctx context.Context, sess *Session, body []byte, w io.Writer) error {
+	user, _, ok := sess.User()
+	if !ok {
+		return writeStatus(w, StatusForbidden)
+	}
+	if s.shares == nil {
+		return writeStatus(w, StatusUnknownOp)
+	}
+	if !s.confirmToken(ctx, sess) {
+		return writeStatus(w, StatusUnavailable)
+	}
+	device := sess.device()
+	if !s.shareManage.allow(device, s.now()) {
+		return writeStatus(w, StatusRateLimited)
+	}
+	return s.shares.Manage(ctx, user, device, body, w)
 }

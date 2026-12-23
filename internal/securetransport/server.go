@@ -112,6 +112,7 @@ type Server struct {
 
 	shares        ShareService
 	shareAttempts *rateLimiter
+	shareManage   *rateLimiter // действия пользователей, по устройству
 
 	mu       sync.Mutex
 	sessions map[[16]byte]*Session
@@ -384,6 +385,8 @@ func (s *Server) dispatch(ctx context.Context, sess *Session, request []byte, w 
 			return writeStatus(w, StatusUnavailable)
 		}
 		return s.issueTicket(ctx, sess, request[1:], w)
+	case OpShareManage:
+		return s.manageShares(ctx, sess, request[1:], w)
 	case OpLogin, OpResume, OpSignOut:
 		if s.accounts == nil {
 			_, err := w.Write([]byte{StatusUnavailable})

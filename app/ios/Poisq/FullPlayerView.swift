@@ -465,7 +465,7 @@ struct FullPlayerView: View {
                 .frame(width: 44, height: 44).allowsHitTesting(false)
         Menu {
             if let song = player.current { RatingMenu(song: song) }
-            if let song = player.current { Button("Share…", systemImage: "square.and.arrow.up") { Task { await model.share(song) } } }
+            if let song = player.current { ShareMenuItem { SendTarget(song) } }
             if let song = player.current {
                 if model.isDownloaded(song) {
                     Button("Remove Download", systemImage: "trash") { model.removeDownloads([song]) }

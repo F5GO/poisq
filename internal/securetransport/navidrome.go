@@ -56,6 +56,9 @@ type navidromeReply struct {
 		Username     string `json:"username"`
 		DownloadRole *bool  `json:"downloadRole"`
 	} `json:"user"`
+	Playlist struct {
+		ID string `json:"id"`
+	} `json:"playlist"`
 }
 
 func (v *NavidromeVerifier) Verify(ctx context.Context, username, password string) VerifyResult {
@@ -82,6 +85,27 @@ func (v *NavidromeVerifier) CanDownload(ctx context.Context, username, password 
 	return *reply.User.DownloadRole, nil
 }
 
+// StartScan просит Navidrome найти новые файлы. Нужен администратор.
+func (v *NavidromeVerifier) StartScan(ctx context.Context, username, password string) error {
+	if reply, ok := v.get(ctx, username, password, "startScan", nil); !ok || reply.Status != "ok" {
+		return errors.New("secure transport: library did not start the scan")
+	}
+	return nil
+}
+
+// CreatePlaylist создаёт закрытый плейлист пользователя и возвращает его id.
+func (v *NavidromeVerifier) CreatePlaylist(ctx context.Context, username, password, name string, songs []string) (string, error) {
+	reply, ok := v.get(ctx, username, password, "createPlaylist", url.Values{"name": {name}, "songId": songs})
+	if !ok || reply.Status != "ok" || reply.Playlist.ID == "" {
+		return "", errors.New("secure transport: library did not create the playlist")
+	}
+	id := reply.Playlist.ID
+	if reply, ok := v.get(ctx, username, password, "updatePlaylist", url.Values{"playlistId": {id}, "public": {"false"}}); !ok || reply.Status != "ok" {
+		return id, errors.New("secure transport: library did not make the playlist private")
+	}
+	return id, nil
+}
+
 func (v *NavidromeVerifier) get(ctx context.Context, username, password, method string, params url.Values) (navidromeReply, bool) {
 	var body struct {
 		R navidromeReply `json:"subsonic-response"`
@@ -100,10 +124,18 @@ func (v *NavidromeVerifier) get(ctx context.Context, username, password, method 
 	for k, values := range params {
 		q[k] = values
 	}
-	u.RawQuery = q.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	httpMethod, form := http.MethodGet, ""
+	if len(params["songId"]) > 0 { // сотни песен плейлиста не помещаются в адрес: их передаёт форма
+		httpMethod, form = http.MethodPost, q.Encode()
+	} else {
+		u.RawQuery = q.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, httpMethod, u.String(), strings.NewReader(form))
 	if err != nil {
 		return body.R, false
+	}
+	if form != "" {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	resp, err := v.client.Do(req)
 	if err != nil {

@@ -94,13 +94,22 @@ struct RootView: View {
         return player.isActive || tab == .home
     }
 
+    private var pendingRequests: Int { model.sharing?.waiting ?? 0 }
+
+    /// Запрос получателя виден только в настройках: если вкладку скрыли, показываем её, пока он ждёт или пока она открыта.
+    private var shownTabs: [AppTab] {
+        let needed = !tabLayout.visible.contains(.settings) && (pendingRequests > 0 || tab == .settings)
+        return needed ? tabLayout.visible + [.settings] : tabLayout.visible
+    }
+
     private var mainTabs: some View {
         TabView(selection: $tab) {
-            ForEach(tabLayout.visible) { item in
+            ForEach(shownTabs) { item in
                 if item == .search {
                     Tab(value: item, role: .search) { tabContent(item) }
                 } else {
                     Tab(item.title, systemImage: item.icon, value: item) { tabContent(item) }
+                        .badge(item == .settings ? pendingRequests : 0)
                 }
             }
         }
@@ -114,7 +123,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 model.setForeground(true)
-                Task { await model.checkServer() }
+                Task { await model.checkServer(); await model.refreshSharing() }
             }
             if phase == .background {
                 model.setForeground(false)
@@ -142,7 +151,6 @@ struct RootView: View {
         .onChange(of: tabLayout.visible) { _, visible in
             if !visible.contains(tab) { tab = visible.first ?? .home }
         }
-        .onOpenURL { SystemIntegration.shared.open($0) }
         .onChange(of: model.openPlayerRequest) {
             if model.player?.isActive == true {
                 showPlayer = true
@@ -164,6 +172,7 @@ struct RootView: View {
         }
         .sheet(item: Binding(get: { model.playlistTarget }, set: { model.playlistTarget = $0 })) { AddToPlaylistSheet(target: $0) }
         .sheet(item: Binding(get: { model.shareItems }, set: { model.shareItems = $0 })) { ActivityView(items: $0.items).presentationDetents([.medium, .large]) }
+        .modifier(MusicSharingPresenter(showPlayer: $showPlayer))
         .fullScreenCover(isPresented: $showPlayer) {
             if let player = model.player {
                 FullPlayerView(player: player)

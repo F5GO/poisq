@@ -14,6 +14,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -76,10 +77,11 @@ func main() {
 	aliasMgr := search.NewAliasManager(cfg.AliasesFile, cfg.AliasesSyncURL, dict)
 
 	// 3. Инициализация собственной базы данных poisq.db и контуров безопасности
-	if warning, err := config.CheckStorage(cfg.PoisqDBPath, cfg.NavidromeDBPath); err != nil {
+	storageWarning, err := config.CheckStorage(cfg.PoisqDBPath, cfg.NavidromeDBPath)
+	if err != nil {
 		log.Fatalf("[FATAL] Хранилище poisq: %v", err)
-	} else if warning != "" {
-		logger.Warn("[SECURITY] %s", warning)
+	} else if storageWarning != "" {
+		logger.Warn("[SECURITY] %s", storageWarning)
 	}
 	if os.Geteuid() == 0 {
 		logger.Warn("[SECURITY] poisq работает от root: задайте user: в docker-compose.yml")
@@ -326,6 +328,31 @@ func main() {
 			return navidromeVerifier.CanDownload(ctx, user, password)
 		},
 	})
+	// Приём чужой музыки. Сервер, где взлом разборщика файлов открыл бы слишком много, включить его не даст.
+	receiveBlock := ""
+	if os.Geteuid() == 0 {
+		receiveBlock = "root"
+	} else if storageWarning != "" {
+		receiveBlock = "keys"
+	} else if _, err := exec.LookPath("ffprobe"); err != nil {
+		receiveBlock = "ffprobe"
+	}
+	receiver := shares.SetReceiver(sharing.ReceiverConfig{
+		DB:            poisqDB,
+		OpenNavidrome: func() (*sql.DB, error) { return db.OpenDatabaseReadOnly(cfg.NavidromeDBPath) },
+		Installation:  secureTransport,
+		Cipher:        keyCipher,
+		MusicPath:     cfg.MusicPath,
+		Transport:     httpclient.PublicOnlyTransport(),
+		Library:       deviceLibrary{secureDevices, navidromeVerifier},
+		Layout:        layoutService,
+		FreeSpace:     tagger.AvailableBytes,
+		Probe:         metadata.NewFFProbeAudioProber("").ProbeReceived,
+		Block:         receiveBlock,
+	})
+	if err := receiver.Sweep(context.Background()); err != nil {
+		log.Printf("[ERROR] Уборка приёма музыки: %v", err)
+	}
 	secureServer.SetShares(shares)
 	proxyServer.SetSecureTransport(secureServer)
 	go func() {
@@ -337,6 +364,9 @@ func main() {
 			}
 			if err := shares.Sweep(context.Background()); err != nil {
 				log.Printf("[ERROR] Уборка завершённых раздач: %v", err)
+			}
+			if err := receiver.Sweep(context.Background()); err != nil {
+				log.Printf("[ERROR] Уборка приёма музыки: %v", err)
 			}
 		}
 	}()
@@ -387,6 +417,7 @@ func main() {
 	adminHandler.SetPublicAccess(publicAccess)
 	adminHandler.SetSecureTransport(secureTransport)
 	adminHandler.SetSecureAccounts(secureAccounts)
+	adminHandler.SetSharing(shares)
 	adminHandler.SetBiographyStore(bioStore)
 	adminHandler.SetBiographyCoordinator(bioCoordinator)
 	adminHandler.SetAcousticIdentification(acousticService)
@@ -422,6 +453,7 @@ func main() {
 	queueWorker.Start(ctx)
 	aliasMgr.StartDailySync(ctx)
 	bioCoordinator.Start(ctx)
+	go receiver.Run(ctx)
 	adminHandler.StartDeferredAudits(ctx)
 
 	// Первичная фоновая синхронизация и периодический цикл обновления
@@ -457,6 +489,28 @@ func main() {
 	_ = castService.Close()
 
 	log.Println("[INFO] Сервис poisq успешно остановлен")
+}
+
+// deviceLibrary выполняет действия в Navidrome от имени владельца устройства.
+type deviceLibrary struct {
+	devices   *securetransport.DeviceStore
+	navidrome *securetransport.NavidromeVerifier
+}
+
+func (l deviceLibrary) StartScan(ctx context.Context, deviceID string) error {
+	user, password, err := l.devices.Credentials(ctx, deviceID)
+	if err != nil {
+		return err
+	}
+	return l.navidrome.StartScan(ctx, user, password)
+}
+
+func (l deviceLibrary) CreatePlaylist(ctx context.Context, deviceID, name string, songs []string) (string, error) {
+	user, password, err := l.devices.Credentials(ctx, deviceID)
+	if err != nil {
+		return "", err
+	}
+	return l.navidrome.CreatePlaylist(ctx, user, password, name, songs)
 }
 
 // syncData вычитывает свежие данные из базы Navidrome (только чтение), обновляет поисковый словарь
