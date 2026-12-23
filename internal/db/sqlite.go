@@ -107,3 +107,17 @@ func GetTableColumns(db *sql.DB, tableName string) (map[string]bool, error) {
 
 	return columns, rows.Err()
 }
+
+// OpenDatabaseReadOnly открывает базу Navidrome для проверок прав: запись запрещает query_only. Режим файла — rw, а не ro:
+// без служебных файлов WAL, которых нет при остановленном Navidrome, SQLite в режиме ro базу не откроет.
+func OpenDatabaseReadOnly(dbPath string) (*sql.DB, error) {
+	if _, err := os.Stat(dbPath); err != nil {
+		return nil, fmt.Errorf("файл базы данных не найден по пути %q: %w", dbPath, err)
+	}
+	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?mode=rw&_pragma=busy_timeout(5000)&_pragma=query_only(1)", dbPath))
+	if err != nil {
+		return nil, fmt.Errorf("ошибка открытия SQLite базы данных: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	return db, nil
+}

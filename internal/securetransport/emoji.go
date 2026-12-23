@@ -25,6 +25,10 @@ var emojiList = func() []string {
 // KeyEmoji — отпечаток корневого ключа для сверки человеком, как в Telegram: 4 эмодзи из первых 32 бит
 // SHA-256(метка ‖ ключ). Его показывают и панель Studio, и приложение после сканирования QR.
 func KeyEmoji(root ed25519.PublicKey) []string {
-	sum := sha256.Sum256(append([]byte(emojiLabel), root...))
+	return DigestEmoji(sha256.Sum256(append([]byte(emojiLabel), root...)))
+}
+
+// DigestEmoji — 4 эмодзи из первых 32 бит хэша.
+func DigestEmoji(sum [32]byte) []string {
 	return []string{emojiList[sum[0]], emojiList[sum[1]], emojiList[sum[2]], emojiList[sum[3]]}
 }

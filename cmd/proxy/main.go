@@ -28,6 +28,7 @@ import (
 	"github.com/F5GO/poisq/internal/cast"
 	"github.com/F5GO/poisq/internal/config"
 	"github.com/F5GO/poisq/internal/db"
+	"github.com/F5GO/poisq/internal/httpclient"
 	"github.com/F5GO/poisq/internal/keypool"
 	"github.com/F5GO/poisq/internal/logger"
 	"github.com/F5GO/poisq/internal/lyrics"
@@ -36,6 +37,7 @@ import (
 	"github.com/F5GO/poisq/internal/search"
 	"github.com/F5GO/poisq/internal/securetransport"
 	"github.com/F5GO/poisq/internal/security"
+	"github.com/F5GO/poisq/internal/sharing"
 	"github.com/F5GO/poisq/internal/tagger"
 	"github.com/F5GO/poisq/internal/worker"
 )
@@ -304,12 +306,27 @@ func main() {
 	// Subsonic через канал идёт в тот же обработчик прокси внутри процесса: умный поиск и расширения poisq работают как обычно.
 	secureServer := securetransport.NewServer(secureTransport, securetransport.NewSubsonicHandler(proxyServer), proxy.LimitKey)
 	// Вход по каналу: пароль проверяет Navidrome, Studio хранит устройства с паролем, зашифрованным мастер-ключом.
-	secureAccounts := securetransport.NewAccounts(
-		securetransport.NewDeviceStore(poisqDB, keyCipher),
-		securetransport.NewNavidromeVerifier(cfg.NavidromeURL, nil),
-	)
+	secureDevices := securetransport.NewDeviceStore(poisqDB, keyCipher)
+	navidromeVerifier := securetransport.NewNavidromeVerifier(cfg.NavidromeURL, nil)
+	secureAccounts := securetransport.NewAccounts(secureDevices, navidromeVerifier)
 	secureServer.SetAccounts(secureAccounts)
 	secureServer.SetUpstream(proxyServer)
+	// Обмен музыкой: отдача выключена, пока её не включит администратор.
+	shares := sharing.New(sharing.Config{
+		DB:            poisqDB,
+		OpenNavidrome: func() (*sql.DB, error) { return db.OpenDatabaseReadOnly(cfg.NavidromeDBPath) },
+		Installation:  secureTransport,
+		MusicPath:     cfg.MusicPath,
+		Reach:         sharing.NewReach(secureTransport, httpclient.PublicOnlyTransport()).Check,
+		CanDownload: func(ctx context.Context, deviceID string) (bool, error) {
+			user, password, err := secureDevices.Credentials(ctx, deviceID)
+			if err != nil {
+				return false, err
+			}
+			return navidromeVerifier.CanDownload(ctx, user, password)
+		},
+	})
+	secureServer.SetShares(shares)
 	proxyServer.SetSecureTransport(secureServer)
 	go func() {
 		ticker := time.NewTicker(time.Hour)
@@ -317,6 +334,9 @@ func main() {
 		for now := range ticker.C {
 			if err := secureTransport.Rotate(now); err != nil {
 				log.Printf("[ERROR] Ротация рабочего ключа Secure Transport: %v", err)
+			}
+			if err := shares.Sweep(context.Background()); err != nil {
+				log.Printf("[ERROR] Уборка завершённых раздач: %v", err)
 			}
 		}
 	}()

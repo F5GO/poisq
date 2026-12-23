@@ -95,6 +95,55 @@ func initPoisqSchema(sqliteDB *sql.DB) error {
 	CREATE INDEX IF NOT EXISTS idx_secure_devices_previous ON secure_devices(previous_token_hash);
 	CREATE INDEX IF NOT EXISTS idx_secure_devices_username ON secure_devices(username);
 
+	-- Обмен музыкой (internal/sharing): раздачи. Секреты приглашений и получателей хранятся только хэшем.
+	CREATE TABLE IF NOT EXISTS shares (
+		id BLOB PRIMARY KEY,
+		owner TEXT NOT NULL,
+		owner_nav_id TEXT NOT NULL,
+		device_id TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		title TEXT NOT NULL,
+		origin TEXT NOT NULL,
+		root_digest BLOB NOT NULL,
+		salt BLOB NOT NULL,
+		state TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		closed_at INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE INDEX IF NOT EXISTS idx_shares_state ON shares(state, created_at);
+	CREATE TABLE IF NOT EXISTS share_invites (
+		share_id BLOB NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+		kind TEXT NOT NULL,
+		secret_hash BLOB NOT NULL,
+		expires_at INTEGER NOT NULL,
+		PRIMARY KEY (share_id, kind)
+	);
+	CREATE TABLE IF NOT EXISTS share_items (
+		share_id BLOB NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL,
+		song_id TEXT NOT NULL,
+		size INTEGER NOT NULL,
+		meta TEXT NOT NULL,
+		sha256 BLOB,
+		sha256_version BLOB,
+		PRIMARY KEY (share_id, position)
+	);
+	CREATE TABLE IF NOT EXISTS share_grants (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		share_id BLOB NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+		key_hash BLOB,
+		emoji TEXT NOT NULL,
+		peer TEXT NOT NULL,
+		state TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		approved_at INTEGER NOT NULL DEFAULT 0,
+		last_active_at INTEGER NOT NULL DEFAULT 0,
+		sent_bytes INTEGER NOT NULL DEFAULT 0,
+		UNIQUE (share_id, emoji)
+	);
+	-- Один получатель на раздачу: второе подтверждение невозможно даже при ошибке в коде.
+	CREATE UNIQUE INDEX IF NOT EXISTS idx_share_grants_single ON share_grants(share_id) WHERE state IN ('approved', 'done');
+
 	CREATE TABLE IF NOT EXISTS tracks (
 		id TEXT PRIMARY KEY,
 		file_path TEXT NOT NULL,

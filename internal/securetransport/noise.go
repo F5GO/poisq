@@ -188,7 +188,7 @@ func respondNK(prologue []byte, static *ecdh.PrivateKey, ephemeral *ecdh.Private
 	return r, message2, nil
 }
 
-// nkInitiator — сторона клиента; в продукте её реализует Swift, в Go она нужна тестам и проверке совместимости.
+// nkInitiator — сторона клиента: приложения реализуют её сами, в Go ею пользуется Client.
 type nkInitiator struct {
 	s         *symmetricState
 	ephemeral *ecdh.PrivateKey

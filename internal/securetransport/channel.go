@@ -144,7 +144,7 @@ func (rw *recordWriter) emit(final bool) {
 }
 
 // readRecords расшифровывает ответ целиком, проверяя порядок, размер записей и наличие последней записи.
-// Используется тестами и Go-клиентом проверки совместимости; Swift читает записи потоком.
+// Используется Client и тестами; Swift читает записи потоком.
 func readRecords(r io.Reader, key, header []byte, limit int) ([]byte, error) {
 	var out []byte
 	for index := uint64(0); ; index++ {

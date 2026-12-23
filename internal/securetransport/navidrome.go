@@ -6,9 +6,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -45,47 +47,72 @@ func NewNavidromeVerifier(base *url.URL, transport http.RoundTripper) *Navidrome
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
+type navidromeReply struct {
+	Status string `json:"status"`
+	Error  struct {
+		Code int `json:"code"`
+	} `json:"error"`
+	User struct {
+		Username     string `json:"username"`
+		DownloadRole *bool  `json:"downloadRole"`
+	} `json:"user"`
+}
+
 func (v *NavidromeVerifier) Verify(ctx context.Context, username, password string) VerifyResult {
-	var saltBytes [8]byte
-	if _, err := rand.Read(saltBytes[:]); err != nil {
-		return VerifyUnavailable
-	}
-	salt := hex.EncodeToString(saltBytes[:])
-	sum := md5.Sum([]byte(password + salt))
-	u := v.base.JoinPath("rest", "ping")
-	u.RawQuery = url.Values{
-		"u": {username}, "t": {hex.EncodeToString(sum[:])}, "s": {salt},
-		"v": {"1.16.1"}, "c": {"poisq-secure"}, "f": {"json"},
-	}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return VerifyUnavailable
-	}
-	resp, err := v.client.Do(req)
-	if err != nil {
-		return VerifyUnavailable // ошибку не логируем: в адресе запроса токен входа
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return VerifyUnavailable
-	}
-	var body struct {
-		R struct {
-			Status string `json:"status"`
-			Error  struct {
-				Code int `json:"code"`
-			} `json:"error"`
-		} `json:"subsonic-response"`
-	}
-	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body) != nil {
-		return VerifyUnavailable
-	}
+	reply, ok := v.get(ctx, username, password, "ping", nil)
 	switch {
-	case body.R.Status == "ok":
+	case !ok:
+		return VerifyUnavailable
+	case reply.Status == "ok":
 		return VerifyOK
-	case body.R.Status == "failed" && body.R.Error.Code == 40:
+	case reply.Status == "failed" && reply.Error.Code == 40:
 		return VerifyRejected
 	default:
 		return VerifyUnavailable
 	}
+}
+
+// CanDownload узнаёт, разрешает ли Navidrome скачивание (ND_ENABLEDOWNLOADS есть только в его настройках).
+// Нет ответа или поля — ошибка: вызывающий обязан отказать.
+func (v *NavidromeVerifier) CanDownload(ctx context.Context, username, password string) (bool, error) {
+	reply, ok := v.get(ctx, username, password, "getUser", url.Values{"username": {username}})
+	if !ok || reply.Status != "ok" || reply.User.DownloadRole == nil || !strings.EqualFold(reply.User.Username, username) {
+		return false, errors.New("secure transport: library did not report the download permission")
+	}
+	return *reply.User.DownloadRole, nil
+}
+
+func (v *NavidromeVerifier) get(ctx context.Context, username, password, method string, params url.Values) (navidromeReply, bool) {
+	var body struct {
+		R navidromeReply `json:"subsonic-response"`
+	}
+	var saltBytes [8]byte
+	if _, err := rand.Read(saltBytes[:]); err != nil {
+		return body.R, false
+	}
+	salt := hex.EncodeToString(saltBytes[:])
+	sum := md5.Sum([]byte(password + salt))
+	u := v.base.JoinPath("rest", method)
+	q := url.Values{
+		"u": {username}, "t": {hex.EncodeToString(sum[:])}, "s": {salt},
+		"v": {"1.16.1"}, "c": {"poisq-secure"}, "f": {"json"},
+	}
+	for k, values := range params {
+		q[k] = values
+	}
+	u.RawQuery = q.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return body.R, false
+	}
+	resp, err := v.client.Do(req)
+	if err != nil {
+		return body.R, false // ошибку не логируем: в адресе запроса токен входа
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return body.R, false
+	}
+	err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body)
+	return body.R, err == nil
 }

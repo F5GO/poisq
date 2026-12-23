@@ -24,9 +24,9 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"syscall"
 	"time"
 
+	"github.com/F5GO/poisq/internal/httpclient"
 	"github.com/F5GO/poisq/internal/security"
 )
 
@@ -421,27 +421,10 @@ func publicOnlyTransport() http.RoundTripper {
 	if proxy, err := http.ProxyFromEnvironment(probe); err != nil || proxy != nil {
 		return http.DefaultTransport
 	}
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second,
-		Control: func(_, address string, _ syscall.RawConn) error {
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return err
-			}
-			if ip := net.ParseIP(host); ip == nil || isDisallowedCoverIP(ip) {
-				return fmt.Errorf("запрещен запрос обложки к локальному или частному IP: %s", host)
-			}
-			return nil
-		}}).DialContext
-	return t
+	return httpclient.PublicOnlyTransport()
 }
 
-var carrierNAT = net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
-
-func isDisallowedCoverIP(ip net.IP) bool {
-	return carrierNAT.Contains(ip) || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()
-}
+func isDisallowedCoverIP(ip net.IP) bool { return !httpclient.IsPublicIP(ip) }
 
 type deezerAlbum struct {
 	Title   string `json:"title"`

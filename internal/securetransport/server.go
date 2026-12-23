@@ -75,6 +75,7 @@ type Session struct {
 	user     string // пусто до входа
 	deviceID string
 	password string // пароль Navidrome для запросов от имени пользователя; только в памяти
+	grant    int64  // получатель раздачи; не ноль — сессия раздачи, у неё нет пользователя (shares.go)
 	// unconfirmed — токен, выданный этой сессии и ещё не подтверждённый клиентом. Первый прикладной запрос
 	// доказывает, что клиент его сохранил, и окончательно гасит предыдущий.
 	unconfirmed *[32]byte
@@ -108,6 +109,9 @@ type Server struct {
 	hellos   *rateLimiter
 	upstream http.Handler // обработчик прокси Studio для офлайн-загрузок
 	blobs    *rateLimiter
+
+	shares        ShareService
+	shareAttempts *rateLimiter
 
 	mu       sync.Mutex
 	sessions map[[16]byte]*Session
@@ -298,7 +302,7 @@ func (s *Server) addSession(sess *Session, now time.Time) {
 	}
 	guests := 0
 	for _, existing := range s.sessions {
-		if existing.device() == "" {
+		if existing.guest() {
 			guests++
 		}
 	}
@@ -308,7 +312,7 @@ func (s *Server) addSession(sess *Session, now time.Time) {
 			switch {
 			case !now.Before(existing.expires):
 				delete(s.sessions, id)
-			case existing.device() == "":
+			case existing.guest():
 				perIP[existing.ip]++
 			}
 		}
@@ -320,7 +324,7 @@ func (s *Server) addSession(sess *Session, now time.Time) {
 		if guests >= MaxPreAuthSessions {
 			own := perIP[sess.ip] == top
 			s.evictOldest(func(x *Session) bool {
-				return x.device() == "" && (own && x.ip == sess.ip || !own && perIP[x.ip] == top)
+				return x.guest() && (own && x.ip == sess.ip || !own && perIP[x.ip] == top)
 			})
 		}
 	}
@@ -365,6 +369,9 @@ func (s *Server) dispatch(ctx context.Context, sess *Session, request []byte, w 
 		_, err := w.Write([]byte{StatusBadRequest})
 		return err
 	}
+	if handled, err := s.dispatchShare(ctx, sess, request, w); handled {
+		return err
+	}
 	switch request[0] {
 	case OpPing:
 		return PingHandler(ctx, sess, request, w)
@@ -404,7 +411,7 @@ func (s *Server) authenticate(sess *Session, d Device, password string, token [3
 		return false
 	}
 	sess.mu.Lock()
-	if sess.user != "" {
+	if sess.user != "" || sess.grant != 0 {
 		sess.mu.Unlock()
 		return false
 	}
