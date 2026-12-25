@@ -161,7 +161,6 @@ private fun OfferForm(offer: MusicOffer, invitation: ReceivedInvitation, onReque
     item {
         MusicTitle(offer.title, offer.count, offer.size)
         ValueRow(stringResource(R.string.from), offer.owner)
-        ValueRow(stringResource(R.string.server), offer.host)
         if (offer.have > 0) ValueRow(stringResource(R.string.already_in_your_library), "${offer.have}")
         ServerHistory(offer.known, offer.changed)
     }
@@ -229,11 +228,7 @@ private fun MusicImport.stateText(context: Context): String = when (state) {
         "offline", "identity" -> context.getString(R.string.paused_the_senders_server_isnt_answering)
         "write" -> context.getString(R.string.paused_poisq_cant_write_to_the_music)
         "retry" -> context.getString(R.string.paused_will_try_again)
-        else -> when (claim) {
-            "granted" -> context.getString(R.string.downloading_x, (progress * 100).toInt())
-            "sent" -> context.getString(R.string.waiting_for_the_sender_to_allow_access)
-            else -> context.getString(R.string.contacting_the_senders_server)
-        }
+        else -> if (isDownloading) context.getString(R.string.downloading_x, (progress * 100).toInt()) else context.getString(R.string.contacting_the_senders_server)
     }
     "publishing" -> context.getString(if (note.isEmpty()) R.string.adding_to_the_library else R.string.paused_poisq_cant_write_to_the_music)
     "indexing" -> context.getString(R.string.waiting_for_navidrome_to_find_the_songs)
@@ -241,7 +236,6 @@ private fun MusicImport.stateText(context: Context): String = when (state) {
     "declined" -> context.getString(R.string.the_administrator_declined)
     "cancelled" -> context.getString(R.string.stopped)
     else -> context.getString(when (note) {
-        "denied" -> R.string.the_sender_declined
         "closed" -> R.string.the_sender_closed_the_access_or_it
         "files" -> R.string.none_of_the_songs_could_be_received
         "approver" -> R.string.stopped_whoever_allowed_it_is_no_longer
@@ -307,7 +301,6 @@ private fun ImportDetail(id: String, padding: PaddingValues = PaddingValues(bott
             ValueRow(stringResource(R.string.status), item.stateText(context), maxLines = 3)
             if (item.isDownloading) TransferProgress(item.progress, Modifier.padding(horizontal = 16.dp))
             ValueRow(stringResource(R.string.from), item.owner)
-            ValueRow(stringResource(R.string.server), item.host)
             if (!item.mine) ValueRow(stringResource(R.string.asked_by), item.user)
             if (item.have > 0) ValueRow(stringResource(R.string.already_in_your_library), "${item.have}")
             item.resultText(context)?.let { SectionFooter(it) }
@@ -316,7 +309,7 @@ private fun ImportDetail(id: String, padding: PaddingValues = PaddingValues(bott
         if (item.canCancel && item.mine) item {
             SectionHeader(stringResource(R.string.your_emoji))
             Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { Text(item.emoji, style = MaterialTheme.typography.displaySmall) }
-            SectionFooter(stringResource(if (item.awaitsSender) R.string.tell_the_sender_these_four_emoji_by else R.string.the_sender_should_see_the_same_emoji))
+            SectionFooter(stringResource(R.string.the_sender_should_see_the_same_emoji))
         }
         if (item.isPending && model.sharing?.admin == true) item {
             SectionHeader(stringResource(R.string.your_decision))

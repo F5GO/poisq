@@ -94,19 +94,19 @@ func (r *Remote) Preview(ctx context.Context) (Preview, error) {
 	return out, nil
 }
 
-// Claim запрашивает доступ для ключа key или узнаёт состояние прежнего запроса.
-func (r *Remote) Claim(ctx context.Context, key [32]byte, name string) (byte, error) {
+// Claim занимает раздачу ключом key. Повтор с тем же ключом — успех.
+func (r *Remote) Claim(ctx context.Context, key [32]byte, name string) error {
 	name = clean(name, maxPeerName)
 	body := append(append(append([]byte(nil), r.invite.Share[:]...), r.invite.Secret[:]...), key[:]...)
 	body = append(append(body, byte(len(name))), name...)
 	reply, err := r.call(ctx, securetransport.OpShareClaim, body, 1)
 	if err != nil {
-		return 0, err
+		return err
 	}
-	if len(reply) != 1 || reply[0] > ClaimDenied {
-		return 0, errors.New("sharing: malformed claim reply")
+	if len(reply) != 1 || reply[0] != claimGrantedReply {
+		return ErrUnavailable
 	}
-	return reply[0], nil
+	return nil
 }
 
 // Resume привязывает сессию к раздаче: дальше доступны Read, Digest и Done.

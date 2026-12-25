@@ -117,7 +117,7 @@ private struct InvitationSection: View {
                 }
             }
         } footer: {
-            Text("The recipient asks for access, and you allow it in Settings → Music Sharing.")
+            Text("Works once: whoever uses it first gets the music right away. Send it only to the recipient.")
         }
         .disabled(busy)
     }
@@ -167,7 +167,7 @@ struct SendMusicSheet: View {
                 }
                 Section {
                 } footer: {
-                    Text("The recipient will see your server's address. Music already copied can't be taken back.")
+                    Text("The app doesn't show the recipient your server's address, but the invitation contains it, so it can be found out. Music already copied can't be taken back.")
                 }
             }
             .navigationTitle("Share")
@@ -279,15 +279,14 @@ private struct CloseShareButton: View {
     }
 }
 
-/// «Обмен музыкой» в настройках: ждут решения, открытые и прошлые раздачи.
+/// «Обмен музыкой» в настройках: просьбы администратору, открытые и прошлые раздачи.
 struct SharingView: View {
     @Environment(AppModel.self) private var model
     @State private var loaded = false
     @State private var failed = false
 
     var body: some View {
-        let waiting = model.shares.filter { $0.mine && !$0.pending.isEmpty }
-        let open = model.shares.filter { $0.isOpen && !($0.mine && !$0.pending.isEmpty) }
+        let open = model.shares.filter(\.isOpen)
         let past = model.shares.filter { !$0.isOpen }
         let requests = model.imports.filter { $0.isPending && model.sharing?.admin == true }
         let receiving = model.imports.filter { $0.isActive && !requests.contains($0) }
@@ -295,7 +294,6 @@ struct SharingView: View {
             if model.sharing?.receive == true { ReceiveSection() }
             if let notice { Section { Label(notice, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) } }
             imports("Requests to Add Music", requests, badge: true)
-            section("Waiting for You", waiting)
             imports("Receiving", receiving)
             section("Open", open)
             section("Sent Earlier", past)
@@ -350,7 +348,6 @@ struct SharingView: View {
             Section(title) {
                 ForEach(shares) { share in
                     NavigationLink { ShareDetailView(id: share.id) } label: { ShareRow(share: share) }
-                        .badge(share.pending.count)
                 }
             }
         }
@@ -378,7 +375,6 @@ private extension MusicShare {
         default: break
         }
         if !mine { return String(localized: "Access is open") }       // получателей чужой раздачи сервер не показывает
-        if !pending.isEmpty { return String(localized: "Access requested") }
         if recipient != nil { return progress > 0 ? String(localized: "Downloading, \(Int(progress * 100))%") : String(localized: "Allowed, not started yet") }
         if let until = invites?.filter({ $0.expiresAt > .now }).map(\.expiresAt).max() {
             return String(localized: "Invitation valid until \(until.formatted(date: .abbreviated, time: .shortened))")
@@ -390,8 +386,6 @@ private extension MusicShare {
 struct ShareDetailView: View {
     let id: String
     @Environment(AppModel.self) private var model
-    @State private var deciding = false
-    @State private var error: String?
 
     private var share: MusicShare? { model.shares.first { $0.id == id } }
 
@@ -404,10 +398,6 @@ struct ShareDetailView: View {
                     LabeledContent("Status", value: share.stateText)
                     if share.isOpen, share.recipient != nil { ProgressView(value: share.progress) }
                 }
-                if share.pending.count > 1 {
-                    Section { Label("Several requests came in: someone else may have seen the invitation. Only one can be allowed.", systemImage: "exclamationmark.triangle") }
-                }
-                ForEach(share.pending) { request(share, $0) }
                 if let recipient = share.recipient {
                     Section("Recipient") { RecipientEmoji(grant: recipient) }
                 }
@@ -424,32 +414,6 @@ struct ShareDetailView: View {
                 try? await Task.sleep(for: .seconds(3))
                 await model.loadShares()
             }
-        }
-        .alert("Couldn't complete the action", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } }), presenting: error) { _ in
-            Button("OK", role: .cancel) {}
-        } message: { Text($0) }
-    }
-
-    private func request(_ share: MusicShare, _ grant: MusicShare.Grant) -> some View {
-        Section {
-            RecipientEmoji(grant: grant).padding(.vertical, 4).alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-            Button("Allow", systemImage: "checkmark") { decide(share, grant, true) }
-            Button("Decline", systemImage: "xmark", role: .destructive) { decide(share, grant, false) }
-        } header: { Text("Request") } footer: {
-            Text("Ask the recipient which emoji they see, by voice or in a chat you trust. Allow only if all four match.")
-        }
-        .disabled(deciding)
-    }
-
-    private func decide(_ share: MusicShare, _ grant: MusicShare.Grant, _ allow: Bool) {
-        guard let channel = model.client?.channel else { return }
-        deciding = true
-        Task {
-            do { try await channel.decideShare(share.id, grant: grant.id, allow: allow) }
-            catch { self.error = SharingText.describe(error, host: channel.pairing.origin.host() ?? "") }
-            await model.loadShares()
-            await model.refreshSharing()
-            deciding = false
         }
     }
 }

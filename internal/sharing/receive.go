@@ -39,7 +39,6 @@ const (
 
 	activeImports = "('pending', 'accepted', 'publishing', 'indexing')"
 
-	claimSent    = "sent"
 	claimGranted = "granted"
 )
 

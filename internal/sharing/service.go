@@ -38,12 +38,10 @@ const (
 	MaxFileSize  = 2 << 30
 	MaxShareSize = 50 << 30
 
-	maxOpenShares    = 20
-	maxOpenPerUser   = 5
-	maxPendingGrants = 10
+	maxOpenShares  = 20
+	maxOpenPerUser = 5
 
 	qrLifetime      = 10 * time.Minute
-	pendingLifetime = 7 * 24 * time.Hour
 	grantLifetime   = 7 * 24 * time.Hour
 	grantIdle       = 48 * time.Hour
 	draftLifetime   = 10 * time.Minute // раздача, к которой так и не создали приглашение
@@ -55,9 +53,7 @@ const (
 	stateExpired  = "expired"
 	stateClosed   = "closed"
 	stateDone     = "done"
-	statePending  = "pending"
 	stateApproved = "approved"
-	stateDenied   = "denied"
 
 	inviteQR      = "qr"
 	inviteMessage = "message"
@@ -323,7 +319,7 @@ func notFound(err error) error {
 }
 
 // Invite создаёт приглашение и заменяет прежнее того же вида. Для QR срок всегда 10 минут, для сообщения — час, сутки
-// или неделя. Показ QR сам по себе согласие, приглашение из сообщения требует Decide.
+// или неделя. Приглашение само по себе согласие: доступ получает первый, кто его предъявит.
 func (s *Service) Invite(ctx context.Context, actor Actor, id [16]byte, qr bool, lifetime time.Duration) (string, error) {
 	kind := inviteMessage
 	if qr {
@@ -372,37 +368,6 @@ func (s *Service) HideQR(ctx context.Context, actor Actor, id [16]byte) error {
 	return err
 }
 
-// Decide разрешает или отклоняет запрос получателя. Разрешить можно одного; остальные при этом отклоняются.
-func (s *Service) Decide(ctx context.Context, actor Actor, id [16]byte, grant int64, allow bool) error {
-	share, err := s.own(ctx, actor, id)
-	if err != nil {
-		return err
-	}
-	if !allow {
-		res, err := s.DB.ExecContext(ctx, "UPDATE share_grants SET state = 'denied' WHERE id = ? AND share_id = ? AND state = 'pending'", grant, id[:])
-		return decided(res, err)
-	}
-	if err := s.maySend(actor); err != nil {
-		return err
-	}
-	if _, err := s.usable(ctx, share); err != nil {
-		return ErrNotFound
-	}
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := s.approve(ctx, tx, id, grant); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	logger.Info("[SHARE] %s разрешил получателя раздачи %x", actor.User, id[:4])
-	return nil
-}
-
 func decided(res sql.Result, err error) error {
 	if err != nil {
 		return err
@@ -411,24 +376,6 @@ func decided(res sql.Result, err error) error {
 		return ErrTaken
 	}
 	return nil
-}
-
-// approve занимает единственное место получателя и гасит все приглашения раздачи.
-func (s *Service) approve(ctx context.Context, tx *sql.Tx, id [16]byte, grant int64) error {
-	now := s.now()
-	err := decided(tx.ExecContext(ctx, `UPDATE share_grants SET state = 'approved', approved_at = ?
-		WHERE id = ? AND share_id = ? AND state = 'pending' AND created_at > ?
-		AND EXISTS (SELECT 1 FROM shares WHERE id = share_grants.share_id AND state = 'open')
-		AND NOT EXISTS (SELECT 1 FROM share_grants g WHERE g.share_id = share_grants.share_id AND g.state IN ('approved', 'done'))`,
-		now.Unix(), grant, id[:], now.Add(-pendingLifetime).Unix()))
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE share_grants SET state = 'denied' WHERE share_id = ? AND state = 'pending'", id[:]); err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, "DELETE FROM share_invites WHERE share_id = ?", id[:])
-	return err
 }
 
 // Close закрывает раздачу сразу: начатая выдача обрывается. Свою закрывает владелец, любую — администратор.
@@ -483,9 +430,8 @@ func (s *Service) Sweep(ctx context.Context) error {
 		WHERE state = 'open' AND created_at <= ?
 		AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.share_id = shares.id AND i.expires_at > ?)
 		AND NOT EXISTS (SELECT 1 FROM share_grants g WHERE g.share_id = shares.id AND (
-			g.state = 'pending' AND g.created_at > ? OR
 			g.state = 'approved' AND g.approved_at > ? AND (g.last_active_at = 0 OR g.last_active_at > ?)))`,
-		now.Unix(), now.Add(-draftLifetime).Unix(), now.Unix(), now.Add(-pendingLifetime).Unix(),
+		now.Unix(), now.Add(-draftLifetime).Unix(), now.Unix(),
 		now.Add(-grantLifetime).Unix(), now.Add(-grantIdle).Unix()); err != nil {
 		return err
 	}

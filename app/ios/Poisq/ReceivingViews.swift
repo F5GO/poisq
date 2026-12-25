@@ -120,7 +120,6 @@ struct ReceiveMusicSheet: View {
                     Text(verbatim: SharingText.summary(count: offer.count, size: offer.size)).font(.subheadline).foregroundStyle(.secondary)
                 }
                 LabeledContent("From") { Text(verbatim: offer.owner) }
-                LabeledContent("Server") { Text(verbatim: offer.host).lineLimit(1).truncationMode(.middle) }
                 if offer.have > 0 { LabeledContent("Already in your library", value: "\(offer.have)") }
             } footer: { ServerHistory(known: offer.known, changed: offer.changed) }
             if let libraries = offer.libraries, !libraries.isEmpty {
@@ -219,22 +218,39 @@ private struct ImportLibraryPicker: View {
 
 private struct SongList: View {
     let songs: [OfferedSong]
+    /// Треки, которые уже есть в библиотеке, по номерам: такие строки запускают воспроизведение.
+    var library: [String: Song] = [:]
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         Section("Songs") {
-            ForEach(Array(songs.enumerated()), id: \.offset) { _, song in
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: song.title).lineLimit(1)
-                        Text(verbatim: song.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
+                if let own = own(song) {
+                    Button { play(from: index) } label: {
+                        MediaRow(coverID: own.coverArt, title: own.title, subtitle: own.displayArtist, highlighted: model.player?.current?.id == own.id)
                     }
-                    Spacer()
-                    if song.have == true {
-                        Image(systemName: "checkmark.circle").foregroundStyle(.secondary).accessibilityLabel("Already in your library")
+                    .buttonStyle(.plain)
+                } else {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: song.title).lineLimit(1)
+                            Text(verbatim: song.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer()
+                        if song.have == true {
+                            Image(systemName: "checkmark.circle").foregroundStyle(.secondary).accessibilityLabel("Already in your library")
+                        }
                     }
                 }
             }
         }
+    }
+
+    private func own(_ song: OfferedSong) -> Song? { song.id.flatMap { library[$0] } }
+
+    /// В очередь идёт весь список: после выбранного трека играют следующие.
+    private func play(from index: Int) {
+        model.player?.play(songs.compactMap(own), startAt: songs[..<index].compactMap(own).count)
     }
 }
 
@@ -262,11 +278,7 @@ private extension MusicImport {
             case "retry": return String(localized: "Paused, will try again")
             default: break
             }
-            switch claim {
-            case "granted": return String(localized: "Downloading, \(Int(progress * 100))%")
-            case "sent": return String(localized: "Waiting for the sender to allow access")
-            default: return String(localized: "Contacting the sender's server…")
-            }
+            return isDownloading ? String(localized: "Downloading, \(Int(progress * 100))%") : String(localized: "Contacting the sender's server…")
         case "publishing": return note.isEmpty ? String(localized: "Adding to the library") : String(localized: "Paused: poisq can't write to the music folder")
         case "indexing": return String(localized: "Waiting for Navidrome to find the songs")
         case "done": return String(localized: "Added")
@@ -274,7 +286,6 @@ private extension MusicImport {
         case "cancelled": return String(localized: "Stopped")
         default:
             return switch note {
-            case "denied": String(localized: "The sender declined")
             case "closed": String(localized: "The sender closed the access, or it expired")
             case "files": String(localized: "None of the songs could be received")
             case "approver": String(localized: "Stopped: whoever allowed it is no longer an administrator")
@@ -300,6 +311,7 @@ struct ImportDetailView: View {
     let id: String
     @Environment(AppModel.self) private var model
     @State private var songs: [OfferedSong] = []
+    @State private var added: [String: Song] = [:]
     @State private var library: Int64?
     @State private var busy = false
     @State private var stopping = false
@@ -319,19 +331,14 @@ struct ImportDetailView: View {
                     LabeledContent("Status") { Text(item.stateText).multilineTextAlignment(.trailing) }
                     if item.isDownloading { ProgressView(value: item.progress) }
                     LabeledContent("From") { Text(verbatim: item.owner) }
-                    LabeledContent("Server") { Text(verbatim: item.host).lineLimit(1).truncationMode(.middle) }
                     if !item.mine { LabeledContent("Asked by") { Text(verbatim: item.user) } }
                     if item.have > 0 { LabeledContent("Already in your library", value: "\(item.have)") }
                 } footer: { if let text = item.resultText { Text(text) } }
-                if item.canCancel, item.mine {          // по QR доступ даётся сразу, но сверить эмодзи всё равно можно: отправителю показаны такие же
+                if item.canCancel, item.mine {          // разрешения отправителя нет, но сверить эмодзи можно: ему показаны такие же
                     Section {
                         Text(verbatim: item.emoji).font(.largeTitle).frame(maxWidth: .infinity)
                     } header: { Text("Your Emoji") } footer: {
-                        if item.awaitsSender {
-                            Text("Tell the sender these four emoji, by voice or in a chat you both trust. They will see the same ones and allow access.")
-                        } else {
-                            Text("The sender should see the same emoji.")
-                        }
+                        Text("The sender should see the same emoji.")
                     }
                 }
                 if item.isPending, model.sharing?.admin == true { decision(item) }
@@ -339,17 +346,15 @@ struct ImportDetailView: View {
                     Section { Text("You can close the app: the server continues on its own.").foregroundStyle(.secondary) }
                 }
                 if item.canCancel, item.mine || !item.isPending { stop(item) }
-                if !songs.isEmpty { SongList(songs: songs) }
+                if !songs.isEmpty { SongList(songs: songs, library: added) }
             }
         }
         .overlay { if item == nil { ContentUnavailableView("Not Available", systemImage: "square.and.arrow.down") } }
         .navigationTitle("Get Music")
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await model.loadImports() }
+        .refreshable { await model.loadImports(); await loadSongs() }
         .sensoryFeedback(.success, trigger: item?.state) { _, state in state == "done" }
-        .task {
-            if let channel = model.client?.channel { songs = (try? await channel.musicImportSongs(id)) ?? [] }
-        }
+        .task(id: item?.state == "done") { await loadSongs() }          // номера треков появляются, когда их нашёл Navidrome
         .task {
             while !Task.isCancelled {
                 await model.loadImports()
@@ -361,6 +366,12 @@ struct ImportDetailView: View {
         .alert("Couldn't complete the action", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } }), presenting: error) { _ in
             Button("OK", role: .cancel) {}
         } message: { Text($0) }
+    }
+
+    private func loadSongs() async {
+        guard let client = model.client, let channel = client.channel, let list = try? await channel.musicImportSongs(id) else { return }
+        songs = list
+        added = await client.songs(ids: list.compactMap(\.id))
     }
 
     @ViewBuilder private func decision(_ item: MusicImport) -> some View {

@@ -281,26 +281,13 @@ func (r *Receiver) receive(ctx context.Context, i importRow) error {
 	}
 	if i.claim != claimGranted {
 		callCtx, cancel := context.WithTimeout(ctx, claimTimeout)
-		state, err := remote.Claim(callCtx, key, i.requester)
+		err := remote.Claim(callCtx, key, i.requester)
 		cancel()
 		if errors.Is(err, ErrUnavailable) {
 			return r.finish(ctx, i.id, importFailed, "closed", importPending, importAccepted)
 		}
 		if err != nil {
 			return peerError(err)
-		}
-		switch state {
-		case ClaimDenied:
-			return r.finish(ctx, i.id, importFailed, "denied", importPending, importAccepted)
-		case ClaimPending:
-			if _, err := r.DB.ExecContext(ctx, "UPDATE share_imports SET claim = ? WHERE id = ?", claimSent, i.id[:]); err != nil {
-				return err
-			}
-			pause := 5 * time.Second
-			if i.attempts > 24 { // первые две минуты человек ещё смотрит на экран
-				pause = time.Minute
-			}
-			return r.later(ctx, i.id, pause)
 		}
 		if _, err := r.DB.ExecContext(ctx, "UPDATE share_imports SET claim = ?, attempts = 0, note = '', next_at = 0, progress_at = ? WHERE id = ?",
 			claimGranted, r.now().Unix(), i.id[:]); err != nil {

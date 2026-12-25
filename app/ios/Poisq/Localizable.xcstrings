@@ -4944,17 +4944,6 @@
         }
       }
     },
-    "Waiting for You": {
-      "extractionState": "stale",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ждут вашего решения"
-          }
-        }
-      }
-    },
     "Open": {
       "extractionState": "stale",
       "localizations": {
@@ -5098,17 +5087,6 @@
         }
       }
     },
-    "Several requests came in: someone else may have seen the invitation. Only one can be allowed.": {
-      "extractionState": "stale",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Пришло несколько запросов: приглашение мог увидеть кто-то ещё. Разрешить можно только один."
-          }
-        }
-      }
-    },
     "Not Available": {
       "extractionState": "stale",
       "localizations": {
@@ -5120,17 +5098,6 @@
         }
       }
     },
-    "Allow": {
-      "extractionState": "stale",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Разрешить"
-          }
-        }
-      }
-    },
     "Decline": {
       "extractionState": "stale",
       "localizations": {
@@ -5138,17 +5105,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Отклонить"
-          }
-        }
-      }
-    },
-    "Request": {
-      "extractionState": "stale",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запрос"
           }
         }
       }
@@ -5219,24 +5175,24 @@
         }
       }
     },
-    "The recipient asks for access, and you allow it in Settings → Music Sharing.": {
+    "Works once: whoever uses it first gets the music right away. Send it only to the recipient.": {
       "extractionState": "stale",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Получатель запросит доступ, а вы разрешите его в «Настройки → Обмен музыкой»."
+            "value": "Приглашение действует один раз: музыку сразу получит тот, кто воспользуется им первым. Отправляйте его только получателю."
           }
         }
       }
     },
-    "The recipient will see your server's address. Music already copied can't be taken back.": {
+    "The app doesn't show the recipient your server's address, but the invitation contains it, so it can be found out. Music already copied can't be taken back.": {
       "extractionState": "stale",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Получатель увидит адрес вашего сервера. Скопированную музыку отозвать нельзя."
+            "value": "Приложение не показывает получателю адрес вашего сервера, но он есть внутри приглашения, и его можно узнать. Скопированную музыку отозвать нельзя."
           }
         }
       }
@@ -5285,17 +5241,6 @@
         }
       }
     },
-    "Access requested": {
-      "extractionState": "stale",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запрошен доступ"
-          }
-        }
-      }
-    },
     "Recipient": {
       "extractionState": "stale",
       "localizations": {
@@ -5303,17 +5248,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Получатель"
-          }
-        }
-      }
-    },
-    "Ask the recipient which emoji they see, by voice or in a chat you trust. Allow only if all four match.": {
-      "extractionState": "stale",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Спросите у получателя, какие эмодзи он видит: голосом или в чате, которому доверяете. Разрешайте, только если совпали все четыре."
           }
         }
       }
@@ -5637,17 +5571,6 @@
         }
       }
     },
-    "Waiting for the sender to allow access": {
-      "extractionState": "stale",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ждёт разрешения отправителя"
-          }
-        }
-      }
-    },
     "Adding to the library": {
       "extractionState": "stale",
       "localizations": {
@@ -5699,17 +5622,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Остановлено"
-          }
-        }
-      }
-    },
-    "The sender declined": {
-      "extractionState": "stale",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Отправитель отказал"
           }
         }
       }
@@ -5820,17 +5732,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ваши эмодзи"
-          }
-        }
-      }
-    },
-    "Tell the sender these four emoji, by voice or in a chat you both trust. They will see the same ones and allow access.": {
-      "extractionState": "stale",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Назовите отправителю эти четыре эмодзи: голосом или в чате, которому оба доверяете. Он увидит такие же и разрешит доступ."
           }
         }
       }

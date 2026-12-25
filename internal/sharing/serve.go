@@ -29,12 +29,8 @@ const (
 	digestSize      = 4 + 1 + 16
 )
 
-// Состояния запроса в ответе claim.
-const (
-	ClaimPending  byte = 0
-	ClaimApproved byte = 1
-	ClaimDenied   byte = 2
-)
+// claimGrantedReply — ответ claim: доступ есть. Других ответов нет, отказ приходит статусом.
+const claimGrantedReply byte = 1
 
 var errInterrupted = errors.New("sharing: share was closed")
 
@@ -74,28 +70,28 @@ func (s *Service) Guest(ctx context.Context, op byte, body []byte, w io.Writer) 
 		if len(body) < claimFixed || int(body[claimFixed-1]) != len(body)-claimFixed || !utf8.Valid(body[claimFixed:]) {
 			return status(w, securetransport.StatusBadRequest)
 		}
-		state, err := s.claim(ctx, [16]byte(body), [32]byte(body[16:]), [32]byte(body[48:]), clean(string(body[claimFixed:]), maxPeerName))
+		err := s.claim(ctx, [16]byte(body), [32]byte(body[16:]), [32]byte(body[48:]), clean(string(body[claimFixed:]), maxPeerName))
 		if err != nil {
 			return refuse(w, err, securetransport.StatusShareUnavailable)
 		}
-		_, err = w.Write([]byte{securetransport.StatusOK, state})
+		_, err = w.Write([]byte{securetransport.StatusOK, claimGrantedReply})
 		return err
 	default:
 		return status(w, securetransport.StatusUnknownOp)
 	}
 }
 
-// invited возвращает вид действующего приглашения.
+// invited проверяет, что приглашение действует.
 func (s *Service) invited(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, id [16]byte, secret [32]byte) (kind string, err error) {
-	err = q.QueryRowContext(ctx, "SELECT kind FROM share_invites WHERE share_id = ? AND secret_hash = ? AND expires_at > ?",
-		id[:], digest(secret[:]), s.now().Unix()).Scan(&kind)
-	return kind, err
+}, id [16]byte, secret [32]byte) error {
+	var found int
+	return q.QueryRowContext(ctx, "SELECT 1 FROM share_invites WHERE share_id = ? AND secret_hash = ? AND expires_at > ?",
+		id[:], digest(secret[:]), s.now().Unix()).Scan(&found)
 }
 
 func (s *Service) preview(ctx context.Context, id [16]byte, secret [32]byte, page int, w io.Writer) error {
-	if _, err := s.invited(ctx, s.DB, id, secret); err != nil {
+	if err := s.invited(ctx, s.DB, id, secret); err != nil {
 		return refuse(w, err, securetransport.StatusShareUnavailable)
 	}
 	share, err := s.load(ctx, id)
@@ -138,79 +134,55 @@ func (s *Service) preview(ctx context.Context, id [16]byte, secret [32]byte, pag
 	return json.NewEncoder(w).Encode(out)
 }
 
-// claim записывает запрос получателя или возвращает состояние прежнего: потерянный ответ ничего не портит.
-func (s *Service) claim(ctx context.Context, id [16]byte, secret, key [32]byte, peer string) (byte, error) {
+// claim отдаёт раздачу первому, кто предъявил приглашение: оно и есть согласие владельца. Повтор с тем же ключом —
+// успех: потерянный ответ ничего не портит.
+func (s *Service) claim(ctx context.Context, id [16]byte, secret, key [32]byte, peer string) error {
 	share, err := s.load(ctx, id)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if _, err := s.usable(ctx, share); err != nil {
-		return 0, err
+		return err
 	}
-	// Уже известный ключ сильнее приглашения: после подтверждения приглашений нет, а состояние узнать нужно.
-	if state, err := s.claimState(ctx, id, key); !errors.Is(err, sql.ErrNoRows) {
-		return state, err
-	}
-	if _, err := s.invited(ctx, s.DB, id, secret); err != nil {
-		return 0, err
+	// Известный ключ сильнее приглашения: приглашения стёрты, как только место занято.
+	if err := s.claimed(ctx, id, key); !errors.Is(err, sql.ErrNoRows) {
+		return err
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer tx.Rollback()
-	// Запись идёт первой: она берёт блокировку, и проверки внутри транзакции видят окончательное состояние.
-	// Совпавшие эмодзи — отказ: иначе перехвативший приглашение подобрал бы ключ с теми же эмодзи, что у получателя.
-	now := s.now()
-	res, err := tx.ExecContext(ctx, `INSERT INTO share_grants (share_id, key_hash, emoji, peer, state, created_at)
-		SELECT id, ?, ?, ?, 'pending', ? FROM shares WHERE id = ? AND state = 'open'
-		AND (SELECT COUNT(*) FROM share_grants g WHERE g.share_id = shares.id AND g.state = 'pending') < ?
-		AND NOT EXISTS (SELECT 1 FROM share_grants g WHERE g.share_id = shares.id AND g.state IN ('approved', 'done'))
-		ON CONFLICT DO NOTHING`,
-		digest(key[:]), Emoji(id, key), peer, now.Unix(), id[:], maxPendingGrants)
+	// Запись идёт первой: она берёт блокировку, и проверка приглашения видит окончательное состояние.
+	now := s.now().Unix()
+	res, err := tx.ExecContext(ctx, `INSERT INTO share_grants (share_id, key_hash, emoji, peer, state, created_at, approved_at)
+		SELECT id, ?, ?, ?, 'approved', ?, ? FROM shares WHERE id = ? AND state = 'open'
+		ON CONFLICT DO NOTHING`, digest(key[:]), Emoji(id, key), peer, now, now, id[:])
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		_ = tx.Rollback()
-		return s.claimState(ctx, id, key) // та же заявка могла прийти дважды одновременно
+		return s.claimed(ctx, id, key) // тот же запрос мог прийти дважды одновременно
 	}
-	kind, err := s.invited(ctx, tx, id, secret)
-	if err != nil {
-		return 0, err
+	if err := s.invited(ctx, tx, id, secret); err != nil {
+		return err
 	}
-	state := ClaimPending
-	if kind == inviteQR { // показ QR — уже согласие владельца
-		grant, err := res.LastInsertId()
-		if err != nil {
-			return 0, err
-		}
-		if err := s.approve(ctx, tx, id, grant); err != nil {
-			return 0, err
-		}
-		state = ClaimApproved
+	if _, err := tx.ExecContext(ctx, "DELETE FROM share_invites WHERE share_id = ?", id[:]); err != nil {
+		return err
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, err
+		return err
 	}
-	logger.Info("[SHARE] Запрос на раздачу %x от %q", id[:4], peer)
-	return state, nil
+	logger.Info("[SHARE] Раздачу %x получает %q", id[:4], peer)
+	return nil
 }
 
-func (s *Service) claimState(ctx context.Context, id [16]byte, key [32]byte) (byte, error) {
-	var state string
-	if err := s.DB.QueryRowContext(ctx, "SELECT state FROM share_grants WHERE share_id = ? AND key_hash = ?",
-		id[:], digest(key[:])).Scan(&state); err != nil {
-		return 0, err
-	}
-	switch state {
-	case statePending:
-		return ClaimPending, nil
-	case stateApproved:
-		return ClaimApproved, nil
-	default:
-		return ClaimDenied, nil
-	}
+// claimed — занято ли место этим ключом; sql.ErrNoRows, если нет.
+func (s *Service) claimed(ctx context.Context, id [16]byte, key [32]byte) error {
+	var found int
+	return s.DB.QueryRowContext(ctx, "SELECT 1 FROM share_grants WHERE share_id = ? AND key_hash = ? AND state = 'approved'",
+		id[:], digest(key[:])).Scan(&found)
 }
 
 type grantRow struct {

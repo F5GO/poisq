@@ -36,15 +36,11 @@ data class SharingStatus(
     val admin: Boolean,
     /** "ready", "none" или "unreachable"; пусто, если отправка выключена. */
     val address: String,
-    /** Запросы получателей, ждущие решения этого пользователя. */
-    val pending: Int,
     /** Приём чужой музыки включён. */
     val receive: Boolean,
     /** Запросы на добавление музыки, ждущие администратора; остальным всегда 0. */
     val imports: Int,
-) {
-    val waiting: Int get() = pending + imports
-}
+)
 
 /** Раздача: неизменный список файлов для одного получателя. */
 @Serializable
@@ -75,12 +71,10 @@ data class MusicShare(
         @Serializable(UnixSeconds::class) val createdAt: Instant,
         val sent: Long,
     ) {
-        val isPending: Boolean get() = state == "pending"
         val isAccepted: Boolean get() = state == "approved" || state == "done"
     }
 
     val isOpen: Boolean get() = state == "open"
-    val pending: List<Grant> get() = if (isOpen) grants.orEmpty().filter { it.isPending } else emptyList()
     val recipient: Grant? get() = grants?.firstOrNull { it.isAccepted }
     /** Доля отправленного: повторная докачка может дать больше размера. */
     val progress: Double get() = if (size > 0) minOf(1.0, (recipient?.sent ?: 0).toDouble() / size) else 0.0
@@ -127,7 +121,6 @@ data class OfferedSong(
 @Serializable
 data class MusicOffer(
     val owner: String,
-    val host: String,
     val qr: Boolean,
     val kind: String,
     val title: String,
@@ -152,7 +145,6 @@ data class MusicImport(
     val mine: Boolean,
     val user: String,
     val owner: String,
-    val host: String,
     val kind: String,
     val title: String,
     val count: Int,
@@ -160,7 +152,7 @@ data class MusicImport(
     val digest: String,
     /** "pending", "accepted", "publishing", "indexing", "done", "failed", "declined" или "cancelled". */
     val state: String,
-    /** Согласие отправителя: пусто — ещё не спросили, "sent" — ждём, "granted" — получено. */
+    /** Доступ у отправителя: пусто — ещё не получен, "granted" — получен. */
     val claim: String,
     /** Почему стоит или чем закончилось. */
     val note: String,
@@ -178,8 +170,6 @@ data class MusicImport(
     val isActive: Boolean get() = state in setOf("pending", "accepted", "publishing", "indexing")
     val isPending: Boolean get() = state == "pending"
     val canCancel: Boolean get() = state == "pending" || state == "accepted"
-    /** Отправитель ещё не решил: эмодзи нужны, чтобы он узнал получателя. */
-    val awaitsSender: Boolean get() = canCancel && claim != "granted"
     val isDownloading: Boolean get() = state == "accepted" && claim == "granted"
     val progress: Double get() = if (total > 0) minOf(1.0, received.toDouble() / total) else 0.0
 }
@@ -220,7 +210,6 @@ internal data class ShareAction(
     val share: String? = null,
     val qr: Boolean? = null,
     val hours: Int? = null,
-    val grant: Long? = null,
     val allow: Boolean? = null,
     val invite: String? = null,
     val digest: String? = null,
@@ -287,14 +276,11 @@ suspend fun SecureChannel.createShare(kind: ShareKind, id: String): CreatedShare
 /** QR живёт 10 минут и впускает первого, кто его отсканировал. Новый гасит прежний. */
 suspend fun SecureChannel.shareQR(share: String): ShareInvitation = perform(ShareAction("invite", share = share, qr = true))
 
-/** Приглашение для сообщения: получателя потом нужно разрешить. */
+/** Приглашение для сообщения: впускает первого, кто им воспользуется. */
 suspend fun SecureChannel.shareInvitation(share: String, hours: Int): ShareInvitation = perform(ShareAction("invite", share = share, hours = hours))
 
 suspend fun SecureChannel.hideShareQR(share: String) = run(ShareAction("hideQR", share = share))
 suspend fun SecureChannel.closeShare(share: String) = run(ShareAction("close", share = share))
-
-suspend fun SecureChannel.decideShare(share: String, grant: Long, allow: Boolean) =
-    run(ShareAction("decide", share = share, grant = grant, allow = allow))
 
 // Приём
 

@@ -50,7 +50,7 @@ fun SettingsView() {
 
             val sharing = model.sharing
             if (sharing != null && (sharing.send || sharing.receive || sharing.admin)) item {
-                SettingRow(stringResource(R.string.music_sharing), icon = R.drawable.ic_send, trailing = if (sharing.waiting > 0) ({ Badge { Text("${sharing.waiting}") } }) else null) { navigator.push(SettingsRoute.Sharing) }
+                SettingRow(stringResource(R.string.music_sharing), icon = R.drawable.ic_send, trailing = if (sharing.imports > 0) ({ Badge { Text("${sharing.imports}") } }) else null) { navigator.push(SettingsRoute.Sharing) }
             }
 
             // Качество стрима и кеша: кеш подкачивает треки в том же качестве.

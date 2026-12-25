@@ -11,6 +11,8 @@ import (
 // Управление приёмом из приложения: те же правила, что у раздач в manage.go.
 
 type offerItem struct {
+	// ID — номер трека в библиотеке получателя, когда он там появился и виден спрашивающему: по нему трек можно включить.
+	ID       string `json:"id,omitempty"`
 	Title    string `json:"title"`
 	Artist   string `json:"artist"`
 	Duration int    `json:"duration"`
@@ -20,7 +22,6 @@ type offerItem struct {
 // offerView — что человек видит до согласия.
 type offerView struct {
 	Owner     string        `json:"owner"`
-	Host      string        `json:"host"`
 	QR        bool          `json:"qr"`
 	Kind      string        `json:"kind"`
 	Title     string        `json:"title"`
@@ -40,7 +41,6 @@ type importView struct {
 	Mine      bool    `json:"mine"`
 	User      string  `json:"user"`
 	Owner     string  `json:"owner"`
-	Host      string  `json:"host"`
 	Kind      string  `json:"kind"`
 	Title     string  `json:"title"`
 	Count     int     `json:"count"`
@@ -108,7 +108,7 @@ func (r *Receiver) manage(ctx context.Context, actor Actor, req manageRequest) (
 
 func (r *Receiver) offerView(ctx context.Context, nav *sql.DB, o Offer) (offerView, error) {
 	p := o.preview
-	v := offerView{Owner: p.Owner, Host: hostOf(o.invite.Origin), QR: o.invite.QR, Kind: p.Kind, Title: p.Title, Count: p.Count,
+	v := offerView{Owner: p.Owner, QR: o.invite.QR, Kind: p.Kind, Title: p.Title, Count: p.Count,
 		Size: p.Size, Digest: hex.EncodeToString(o.digest), Admin: o.account.admin, Items: make([]offerItem, len(p.Items))}
 	have, err := existing(ctx, nav, o.account, 0, p.Items)
 	if err != nil {
@@ -140,7 +140,7 @@ func (r *Receiver) list(ctx context.Context, nav *sql.DB, actor Actor) (any, err
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.DB.QueryContext(ctx, `SELECT i.id, i.requester_nav_id = ?, i.requester, i.requester_nav_id, i.peer, i.host, i.kind, i.title,
+	rows, err := r.DB.QueryContext(ctx, `SELECT i.id, i.requester_nav_id = ?, i.requester, i.requester_nav_id, i.peer, i.kind, i.title,
 		i.count, i.size, i.list_digest, i.state, i.claim, i.note, i.emoji, i.created_at, i.closed_at, i.installation, i.root_key,
 		(SELECT COALESCE(SUM(offset), 0) FROM share_import_items WHERE import_id = i.id),
 		(SELECT COALESCE(SUM(json_extract(meta, '$.size')), 0) FROM share_import_items WHERE import_id = i.id AND state IN ('new', 'ready', 'published')),
@@ -161,7 +161,7 @@ func (r *Receiver) list(ctx context.Context, nav *sql.DB, actor Actor) (any, err
 		var v importView
 		var o owner
 		var id, listDigest []byte
-		if err := rows.Scan(&id, &v.Mine, &v.User, &o.id, &v.Owner, &v.Host, &v.Kind, &v.Title, &v.Count, &v.Size, &listDigest, &v.State,
+		if err := rows.Scan(&id, &v.Mine, &v.User, &o.id, &v.Owner, &v.Kind, &v.Title, &v.Count, &v.Size, &listDigest, &v.State,
 			&v.Claim, &v.Note, &v.Emoji, &v.CreatedAt, &v.ClosedAt, &o.installation, &o.root, &v.Received, &v.Total, &v.Have, &v.Skipped); err != nil {
 			return nil, err
 		}
@@ -229,6 +229,19 @@ func (r *Receiver) listItems(ctx context.Context, nav *sql.DB, actor Actor, id [
 	out := make([]offerItem, len(items))
 	for n, it := range items {
 		out[n] = offerItem{Title: it.meta.Title, Artist: it.meta.Artist, Duration: it.meta.Duration, Have: it.state == itemHave}
+		if it.meta.Same > 0 && it.meta.Same <= n { // повтор: сам файл — у более раннего места
+			out[n].ID = out[it.meta.Same-1].ID
+			continue
+		}
+		if it.song == "" {
+			continue
+		}
+		// Номер — только того, что спрашивающему видно сейчас: трек могли удалить или закрыть от него библиотеку.
+		if _, err := findSong(ctx, nav, a, it.song); err == nil {
+			out[n].ID = it.song
+		} else if !errors.Is(err, errNotAllowed) {
+			return nil, err
+		}
 	}
 	return map[string]any{"items": out}, nil
 }

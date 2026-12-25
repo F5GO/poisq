@@ -32,7 +32,6 @@ type manageRequest struct {
 	Share  string `json:"share"`
 	QR     bool   `json:"qr"`
 	Hours  int    `json:"hours"`
-	Grant  int64  `json:"grant"`
 	Allow  bool   `json:"allow"`
 	// Приём.
 	Invite  string `json:"invite"`
@@ -46,7 +45,6 @@ type Status struct {
 	Send    bool   `json:"send"`
 	Admin   bool   `json:"admin"`
 	Address string `json:"address"` // ready, none или unreachable; пусто, если отправка выключена
-	Pending int    `json:"pending"` // запросы, ждущие решения этого пользователя
 	Receive bool   `json:"receive"` // приём включён
 	// Imports — запросы на приём, ждущие решения; только администратору.
 	Imports int `json:"imports"`
@@ -175,8 +173,6 @@ func (s *Service) manage(ctx context.Context, actor Actor, body []byte) (any, er
 		return map[string]any{"invite": text, "expiresAt": s.now().Add(lifetime).Unix()}, nil
 	case "hideQR":
 		return done{true}, s.HideQR(ctx, actor, id)
-	case "decide":
-		return done{true}, s.Decide(ctx, actor, id, req.Grant, req.Allow)
 	case "close":
 		return done{true}, s.Close(ctx, actor, id)
 	default:
@@ -205,10 +201,7 @@ func (s *Service) Status(ctx context.Context, actor Actor) (Status, error) {
 			out.Address = addressFailed
 		}
 	}
-	err = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM share_grants g JOIN shares s ON s.id = g.share_id
-		WHERE g.state = 'pending' AND g.created_at > ? AND s.state = 'open' AND s.owner_nav_id = ?`,
-		s.now().Add(-pendingLifetime).Unix(), a.id).Scan(&out.Pending)
-	if err == nil && s.receiver != nil {
+	if s.receiver != nil {
 		out.Receive = s.receiver.enabled()
 		if a.admin {
 			out.Imports, err = s.receiver.pending(ctx)
@@ -226,7 +219,7 @@ func (s *Service) account(ctx context.Context, user string) (account, error) {
 	return findAccount(ctx, nav, user)
 }
 
-// list возвращает раздачи пользователя, администратору — все. Запросы получателей видит только владелец: решает он.
+// list возвращает раздачи пользователя, администратору — все. Получателя видит только владелец.
 func (s *Service) list(ctx context.Context, actor Actor) ([]shareView, error) {
 	a, err := s.account(ctx, actor.User)
 	if err != nil {

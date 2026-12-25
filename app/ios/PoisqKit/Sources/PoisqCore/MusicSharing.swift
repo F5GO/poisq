@@ -9,13 +9,10 @@ public struct SharingStatus: Decodable, Equatable, Sendable {
     public let admin: Bool
     /// "ready", "none" или "unreachable"; пусто, если отправка выключена.
     public let address: String
-    /// Запросы получателей, ждущие решения этого пользователя.
-    public let pending: Int
     /// Приём чужой музыки включён.
     public let receive: Bool
     /// Запросы на добавление музыки, ждущие администратора; остальным всегда 0.
     public let imports: Int
-    public var waiting: Int { pending + imports }
 }
 
 /// Раздача: неизменный список файлов для одного получателя.
@@ -33,7 +30,6 @@ public struct MusicShare: Decodable, Identifiable, Equatable, Sendable {
         public let state: String
         public let createdAt: Date
         public let sent: Int64
-        public var isPending: Bool { state == "pending" }
         public var isAccepted: Bool { state == "approved" || state == "done" }
     }
 
@@ -51,7 +47,6 @@ public struct MusicShare: Decodable, Identifiable, Equatable, Sendable {
     public let grants: [Grant]?
 
     public var isOpen: Bool { state == "open" }
-    public var pending: [Grant] { isOpen ? (grants ?? []).filter(\.isPending) : [] }
     public var recipient: Grant? { grants?.first(where: \.isAccepted) }
     /// Доля отправленного: повторная докачка может дать больше размера.
     public var progress: Double { size > 0 ? min(1, Double(recipient?.sent ?? 0) / Double(size)) : 0 }
@@ -89,6 +84,8 @@ public struct MusicLibrary: Decodable, Identifiable, Equatable, Sendable {
 }
 
 public struct OfferedSong: Decodable, Equatable, Sendable {
+    /// Номер трека в библиотеке; приходит у принятой музыки, когда трек в ней появился.
+    public let id: String?
     public let title: String
     public let artist: String
     public let duration: Int
@@ -99,7 +96,6 @@ public struct OfferedSong: Decodable, Equatable, Sendable {
 /// Чужая раздача до согласия. Названия и имена пришли с чужого сервера: доверять им нельзя.
 public struct MusicOffer: Decodable, Equatable, Sendable {
     public let owner: String
-    public let host: String
     public let qr: Bool
     public let kind: String
     public let title: String
@@ -123,7 +119,6 @@ public struct MusicImport: Decodable, Identifiable, Equatable, Sendable {
     public let mine: Bool
     public let user: String
     public let owner: String
-    public let host: String
     public let kind: String
     public let title: String
     public let count: Int
@@ -131,7 +126,7 @@ public struct MusicImport: Decodable, Identifiable, Equatable, Sendable {
     public let digest: String
     /// "pending", "accepted", "publishing", "indexing", "done", "failed", "declined" или "cancelled".
     public let state: String
-    /// Согласие отправителя: пусто — ещё не спросили, "sent" — ждём, "granted" — получено.
+    /// Доступ у отправителя: пусто — ещё не получен, "granted" — получен.
     public let claim: String
     /// Почему стоит или чем закончилось.
     public let note: String
@@ -149,8 +144,6 @@ public struct MusicImport: Decodable, Identifiable, Equatable, Sendable {
     public var isActive: Bool { ["pending", "accepted", "publishing", "indexing"].contains(state) }
     public var isPending: Bool { state == "pending" }
     public var canCancel: Bool { state == "pending" || state == "accepted" }
-    /// Отправитель ещё не решил: эмодзи нужны, чтобы он узнал получателя.
-    public var awaitsSender: Bool { canCancel && claim != "granted" }
     public var isDownloading: Bool { state == "accepted" && claim == "granted" }
     public var progress: Double { total > 0 ? min(1, Double(received) / Double(total)) : 0 }
 }
@@ -191,7 +184,6 @@ struct ShareAction: Encodable {
     var share: String?
     var qr: Bool?
     var hours: Int?
-    var grant: Int64?
     var allow: Bool?
     var invite: String?
     var digest: String?
@@ -243,17 +235,13 @@ public extension SecureChannel {
         try await perform(ShareAction(action: "invite", share: share, qr: true))
     }
 
-    /// Приглашение для сообщения: получателя потом нужно разрешить.
+    /// Приглашение для сообщения: впускает первого, кто им воспользуется.
     func shareInvitation(_ share: String, hours: Int) async throws -> ShareInvitation {
         try await perform(ShareAction(action: "invite", share: share, hours: hours))
     }
 
     func hideShareQR(_ share: String) async throws { try await run(ShareAction(action: "hideQR", share: share)) }
     func closeShare(_ share: String) async throws { try await run(ShareAction(action: "close", share: share)) }
-
-    func decideShare(_ share: String, grant: Int64, allow: Bool) async throws {
-        try await run(ShareAction(action: "decide", share: share, grant: grant, allow: allow))
-    }
 
     // MARK: Приём
 

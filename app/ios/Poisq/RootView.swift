@@ -94,7 +94,7 @@ struct RootView: View {
         return player.isActive || tab == .home
     }
 
-    private var pendingRequests: Int { model.sharing?.waiting ?? 0 }
+    private var pendingRequests: Int { model.sharing?.imports ?? 0 }
 
     /// Запрос получателя виден только в настройках: если вкладку скрыли, показываем её, пока он ждёт или пока она открыта.
     private var shownTabs: [AppTab] {

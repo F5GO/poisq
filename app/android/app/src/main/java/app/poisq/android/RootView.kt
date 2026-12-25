@@ -124,7 +124,7 @@ private const val CLOSE_FRACTION = 0.25f
 private fun MainTabs() {
     val model = AppModel.shared
     val scope = rememberCoroutineScope()
-    val pendingRequests = model.sharing?.waiting ?: 0
+    val pendingRequests = model.sharing?.imports ?: 0
     // Запрос получателя виден только в настройках: если вкладку скрыли, показываем её, пока он ждёт или пока она открыта.
     val hiddenSettings = AppTab.Settings !in model.tabLayout.visible && (pendingRequests > 0 || RootState.tab == AppTab.Settings)
     val visibleTabs = if (hiddenSettings) model.tabLayout.visible + AppTab.Settings else model.tabLayout.visible

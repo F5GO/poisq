@@ -43,7 +43,6 @@ import app.poisq.core.SharingException
 import app.poisq.core.Song
 import app.poisq.core.closeShare
 import app.poisq.core.createShare
-import app.poisq.core.decideShare
 import app.poisq.core.hideShareQR
 import app.poisq.core.shareInvitation
 import app.poisq.core.shareQR
@@ -210,7 +209,7 @@ private fun InvitationSection(title: String, state: InvitationState, share: susp
                 model.shareText = context.getString(R.string.music_from_poisq_x_to_get_it, title, invitation.invite)
             }
         }
-        SectionFooter(stringResource(R.string.the_recipient_asks_for_access_and_you))
+        SectionFooter(stringResource(R.string.works_once_whoever_uses_it_first_gets))
     }
     state.qr?.let { (id, invitation) -> ShareQRView(id, invitation) { state.qr = null; model.scope.launch { model.loadShares() } } }
     state.error?.let { MessageDialog(stringResource(R.string.couldnt_complete_the_action), it) { state.error = null } }
@@ -251,7 +250,7 @@ fun SendMusicSheet(target: SendTarget, onDismiss: () -> Unit) {
             }
             item {
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                SectionFooter(stringResource(R.string.the_recipient_will_see_your_servers_address))
+                SectionFooter(stringResource(R.string.the_app_doesnt_show_the_recipient_your))
             }
         }
     }
@@ -358,15 +357,14 @@ private class SharingModel {
     }
 }
 
-/** «Обмен музыкой» в настройках: ждут решения, открытые и прошлые раздачи. */
+/** «Обмен музыкой» в настройках: просьбы администратору, открытые и прошлые раздачи. */
 @Composable
 fun SharingView() {
     val model = AppModel.shared
     val context = LocalContext.current
     val state = screenState { SharingModel() }
     val status = model.sharing
-    val (waiting, others) = model.shares.partition { it.mine && it.pending.isNotEmpty() }
-    val (open, past) = others.partition { it.isOpen }
+    val (open, past) = model.shares.partition { it.isOpen }
     val (active, received) = model.imports.partition { it.isActive }
     val (requests, receiving) = active.partition { it.isPending && status?.admin == true }
     val notice = when {
@@ -386,7 +384,6 @@ fun SharingView() {
                 if (status?.receive == true) item(key = "receive") { ReceiveSection() }
                 if (notice != null) item(key = "notice") { WarningRow(notice) }
                 imports(R.string.requests_to_add_music, requests, badge = true)
-                shares(R.string.waiting_for_you, waiting)
                 imports(R.string.receiving, receiving)
                 shares(R.string.open, open)
                 shares(R.string.sent_earlier, past)
@@ -416,7 +413,7 @@ private fun LazyListScope.shares(@StringRes title: Int, shares: List<MusicShare>
     items(shares, key = { "share-${it.id}" }) { share ->
         val navigator = LocalNavigator.current
         val state = share.stateText(LocalContext.current)
-        TransferRow(share.title, if (share.mine) state else "${share.owner} · $state", share.progress.takeIf { share.isOpen && share.recipient != null }, share.pending.size, Modifier.animateItem()) {
+        TransferRow(share.title, if (share.mine) state else "${share.owner} · $state", share.progress.takeIf { share.isOpen && share.recipient != null }, 0, Modifier.animateItem()) {
             navigator.push(ShareRoute(share.id))
         }
     }
@@ -444,7 +441,6 @@ private fun MusicShare.stateText(context: Context): String {
         "expired" -> return context.getString(R.string.expired)
     }
     if (!mine) return context.getString(R.string.access_is_open)       // получателей чужой раздачи сервер не показывает
-    if (pending.isNotEmpty()) return context.getString(R.string.access_requested)
     if (recipient != null) return if (progress > 0) context.getString(R.string.downloading_x, (progress * 100).toInt()) else context.getString(R.string.allowed_not_started_yet)
     val until = invites?.filter { it.expiresAt > Instant.now() }?.maxOfOrNull { it.expiresAt } ?: return context.getString(R.string.no_active_invitation)
     return context.getString(R.string.invitation_valid_until_x, DateUtils.formatDateTime(context, until.toEpochMilli(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL))
@@ -455,16 +451,8 @@ fun ShareDetailView(id: String) {
     val model = AppModel.shared
     val context = LocalContext.current
     val invitation = screenState { InvitationState() }
-    var deciding by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
     val share = model.shares.firstOrNull { it.id == id }
     WhileVisible(id) { while (true) { delay(3.seconds); model.loadShares() } }
-
-    fun decide(grant: MusicShare.Grant, allow: Boolean) {
-        if (model.client?.channel == null) return
-        deciding = true
-        model.runSharing(context, { error = it }, { model.loadShares(); model.refreshSharing(); deciding = false }) { it.decideShare(id, grant.id, allow) }
-    }
 
     TitledScreen(share?.title.orEmpty()) { padding ->
         RefreshBox({ model.loadShares() }, padding) {
@@ -476,18 +464,10 @@ fun ShareDetailView(id: String) {
                     ValueRow(stringResource(R.string.status), share.stateText(context), maxLines = 3)
                     if (share.isOpen && share.recipient != null) TransferProgress(share.progress, Modifier.padding(horizontal = 16.dp))
                 }
-                if (share.pending.size > 1) item { WarningRow(stringResource(R.string.several_requests_came_in_someone_else_may)) }
-                items(share.pending, key = { it.id }) { grant ->
-                    SectionHeader(stringResource(R.string.request))
-                    RecipientEmoji(grant)
-                    DecisionButtons(stringResource(R.string.allow), !deciding, onDecline = { decide(grant, false) }) { decide(grant, true) }
-                    SectionFooter(stringResource(R.string.ask_the_recipient_which_emoji_they_see))
-                }
                 share.recipient?.let { item { SectionHeader(stringResource(R.string.recipient)); RecipientEmoji(it) } }
                 if (share.isOpen && share.mine && share.recipient == null) item { InvitationSection(share.title, invitation) { share.id } }
                 if (share.isOpen) item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CloseShareButton(share.id) } }
             }
         }
     }
-    error?.let { MessageDialog(stringResource(R.string.couldnt_complete_the_action), it) { error = null } }
 }

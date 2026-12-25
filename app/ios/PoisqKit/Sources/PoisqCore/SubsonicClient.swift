@@ -335,6 +335,26 @@ public final class SubsonicClient: Sendable {
         return (album, try decode([Song].self, from: a["song"]))
     }
 
+    public func song(id: String) async throws -> Song {
+        let body = try await call("getSong", [.init(name: "id", value: id)])
+        guard let raw = body["song"] as? [String: Any], let song = try decode([Song].self, from: [raw]).first else { throw SubsonicError.decoding }
+        return song
+    }
+
+    /// Песни по номерам, не больше шести запросов сразу. Не полученных в ответе нет.
+    public func songs(ids: [String]) async -> [String: Song] {
+        var left = Set(ids).makeIterator()
+        return await withTaskGroup(of: Song?.self) { group in
+            for _ in 0..<6 { if let id = left.next() { group.addTask { try? await self.song(id: id) } } }
+            var found: [String: Song] = [:]
+            for await song in group {
+                if let song { found[song.id] = song }
+                if !Task.isCancelled, let id = left.next() { group.addTask { try? await self.song(id: id) } }
+            }
+            return found
+        }
+    }
+
     // MARK: Прослушивание и очередь на сервере
 
     /// Отчёт о прослушивании. `submission == false` — «сейчас играет» (не считается прослушиванием),
